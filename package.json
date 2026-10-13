@@ -1,0 +1,19 @@
+{
+  "name": "bagua-limpia",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Plataforma municipal de reportes e incidencias de limpieza pública de Bagua.",
+  "packageManager": "pnpm@11.25.0",
+  "scripts": {
+    "dev": "turbo dev",
+    "build": "turbo build",
+    "typecheck": "turbo typecheck",
+    "test": "turbo test",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "prettier": "latest",
+    "turbo": "latest",
+    "typescript": "^6.0.0"
+  }
+}

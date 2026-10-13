@@ -1,0 +1,16 @@
+node_modules/
+.next/
+dist/
+coverage/
+.turbo/
+.env
+.env.local
+*.log
+*.tsbuildinfo
+.venv/
+__pycache__/
+*.py[cod]
+.idea/
+.vscode/
+!.vscode/extensions.json
+storage/
