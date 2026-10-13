@@ -7,17 +7,23 @@
     "build": "nest build",
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",
-    "test": "jest --passWithNoTests"
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand",
+    "db:migration:show": "typeorm-ts-node-commonjs -d src/database/data-source.ts migration:show",
+    "db:migration:run": "typeorm-ts-node-commonjs -d src/database/data-source.ts migration:run",
+    "db:migration:revert": "typeorm-ts-node-commonjs -d src/database/data-source.ts migration:revert"
   },
   "dependencies": {
     "@nestjs/common": "latest",
     "@nestjs/config": "latest",
     "@nestjs/core": "latest",
     "@nestjs/platform-express": "latest",
+    "@nestjs/typeorm": "^12.0.2",
     "class-transformer": "latest",
     "class-validator": "latest",
+    "pg": "^8.23.1",
     "reflect-metadata": "latest",
-    "rxjs": "latest"
+    "rxjs": "latest",
+    "typeorm": "^1.1.2"
   },
   "devDependencies": {
     "@nestjs/cli": "latest",

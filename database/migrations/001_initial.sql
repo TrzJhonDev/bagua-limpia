@@ -42,7 +42,8 @@ CREATE TABLE sectors (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   name varchar(120) UNIQUE NOT NULL,
   boundary geometry(MultiPolygon, 4326),
-  active boolean NOT NULL DEFAULT true
+  active boolean NOT NULL DEFAULT true,
+  is_synthetic boolean NOT NULL DEFAULT false
 );
 
 CREATE TABLE incidents (
@@ -80,8 +81,25 @@ CREATE TABLE incident_history (
   new_status incident_status NOT NULL,
   worker_id uuid REFERENCES workers(id),
   observation text,
+  is_public boolean NOT NULL DEFAULT false,
   changed_at timestamptz NOT NULL DEFAULT now()
 );
+
+CREATE TABLE incident_assignments (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  incident_id uuid NOT NULL REFERENCES incidents(id) ON DELETE CASCADE,
+  worker_id uuid NOT NULL REFERENCES workers(id),
+  assigned_by uuid NOT NULL REFERENCES workers(id),
+  active boolean NOT NULL DEFAULT true,
+  assigned_at timestamptz NOT NULL DEFAULT now(),
+  unassigned_at timestamptz
+);
+
+CREATE INDEX incident_assignments_incident_active_idx
+  ON incident_assignments(incident_id, active);
+CREATE UNIQUE INDEX incident_assignments_one_active_idx
+  ON incident_assignments(incident_id)
+  WHERE active = true;
 
 CREATE TABLE interventions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -149,6 +167,8 @@ CREATE TABLE audit_events (
   metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
   occurred_at timestamptz NOT NULL DEFAULT now()
 );
+
+CREATE INDEX audit_events_occurred_idx ON audit_events(occurred_at DESC);
 
 INSERT INTO roles(code, name) VALUES
   ('OPERATOR', 'Operador municipal'),

@@ -9,6 +9,8 @@ Primera base técnica del proyecto:
 - portal ciudadano responsive;
 - panel administrativo inicial;
 - API NestJS con comprobación de salud;
+- capa de persistencia TypeORM preparada para PostgreSQL/PostGIS;
+- entidades, migración inicial y semillas institucionales;
 - consulta segura del estado del componente predictivo;
 - esquema inicial para PostgreSQL/PostGIS;
 - proceso analítico opcional en Python;
@@ -31,6 +33,29 @@ pnpm dev
 ```
 
 La web utiliza `http://localhost:3000` y la API `http://localhost:3001/api`.
+
+La persistencia se mantiene desactivada mientras `DATABASE_ENABLED=false`. Esto permite trabajar en la interfaz antes de instalar PostgreSQL, pero ningún dato se conservará hasta habilitarla.
+
+## Base de datos nativa, sin Docker
+
+1. Instalar PostgreSQL y PostGIS como servicios del sistema.
+2. Crear una base vacía llamada `bagua_limpia`.
+3. Reemplazar la contraseña de ejemplo en `DATABASE_URL`.
+4. Establecer `DATABASE_ENABLED=true`.
+5. Ejecutar la migración:
+
+```powershell
+pnpm --filter @bagua-limpia/api db:migration:run
+```
+
+Para consultar o revertir migraciones:
+
+```powershell
+pnpm --filter @bagua-limpia/api db:migration:show
+pnpm --filter @bagua-limpia/api db:migration:revert
+```
+
+La migración crea las extensiones, tipos, tablas, índices, roles, categorías y la configuración inicial del módulo predictivo. Los sectores geográficos no se inventan: se cargarán cuando la municipalidad proporcione límites validados.
 
 ## Predicción desactivable
 
