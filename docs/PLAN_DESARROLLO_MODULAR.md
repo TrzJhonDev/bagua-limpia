@@ -32,12 +32,13 @@ La aplicación se ejecutará sin Docker. El componente predictivo permanecerá d
 - Dashboard municipal inicial.
 - Configuración visual del módulo predictivo desactivado.
 - Esquema inicial para PostgreSQL y PostGIS.
+- Persistencia compartida en Neon mediante Prisma ORM 7.
+- Migración inicial aplicada y PostGIS habilitado.
 - API básica de salud y consulta de configuración.
 - Comprobación de tipos y compilación de producción.
 
 ### Pendiente de implementación real
 
-- Persistencia compartida.
 - Autenticación y sesiones.
 - Protección de rutas administrativas.
 - Registro real de incidencias.
@@ -64,6 +65,10 @@ La predicción constituye una fase posterior y no forma parte del MVP operativo.
 ---
 
 ## 5. Módulo 1 — Base de datos y persistencia
+
+### Estado
+
+Completado el 13 de octubre de 2026. La base `neondb` está alojada en Neon, la migración inicial está aplicada y la API comprueba la conexión mediante Prisma ORM 7.
 
 ### Objetivo
 
