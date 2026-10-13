@@ -1,6 +1,5 @@
-import type { MigrationInterface, QueryRunner } from "typeorm";
+BEGIN;
 
-const initialSchema = String.raw`
 CREATE EXTENSION IF NOT EXISTS postgis;
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
@@ -50,9 +49,9 @@ CREATE TABLE sectors (
 CREATE TABLE incidents (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   public_code varchar(30) UNIQUE NOT NULL,
-  citizen_id uuid REFERENCES citizens(id) ON DELETE SET NULL,
+  citizen_id uuid REFERENCES citizens(id),
   category_id uuid NOT NULL REFERENCES categories(id),
-  sector_id uuid REFERENCES sectors(id) ON DELETE SET NULL,
+  sector_id uuid REFERENCES sectors(id),
   description text NOT NULL CHECK (char_length(description) BETWEEN 10 AND 2000),
   status incident_status NOT NULL DEFAULT 'REPORTED',
   location geometry(Point, 4326) NOT NULL,
@@ -77,10 +76,10 @@ CREATE TABLE evidence (
 
 CREATE TABLE incident_history (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  incident_id uuid NOT NULL REFERENCES incidents(id) ON DELETE CASCADE,
+  incident_id uuid NOT NULL REFERENCES incidents(id),
   previous_status incident_status,
   new_status incident_status NOT NULL,
-  worker_id uuid REFERENCES workers(id) ON DELETE SET NULL,
+  worker_id uuid REFERENCES workers(id),
   observation text,
   is_public boolean NOT NULL DEFAULT false,
   changed_at timestamptz NOT NULL DEFAULT now()
@@ -96,13 +95,16 @@ CREATE TABLE incident_assignments (
   unassigned_at timestamptz
 );
 
-CREATE INDEX incident_assignments_incident_active_idx ON incident_assignments(incident_id, active);
-CREATE UNIQUE INDEX incident_assignments_one_active_idx ON incident_assignments(incident_id) WHERE active = true;
+CREATE INDEX incident_assignments_incident_active_idx
+  ON incident_assignments(incident_id, active);
+CREATE UNIQUE INDEX incident_assignments_one_active_idx
+  ON incident_assignments(incident_id)
+  WHERE active = true;
 
 CREATE TABLE interventions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   incident_id uuid NOT NULL REFERENCES incidents(id),
-  worker_id uuid REFERENCES workers(id) ON DELETE SET NULL,
+  worker_id uuid REFERENCES workers(id),
   action text NOT NULL,
   result varchar(40) NOT NULL,
   performed_at timestamptz NOT NULL,
@@ -114,7 +116,7 @@ CREATE TABLE lessons_learned (
   intervention_id uuid NOT NULL REFERENCES interventions(id),
   content text NOT NULL,
   status varchar(30) NOT NULL DEFAULT 'DRAFT',
-  responsible_id uuid REFERENCES workers(id) ON DELETE SET NULL,
+  responsible_id uuid REFERENCES workers(id),
   review_date date,
   created_at timestamptz NOT NULL DEFAULT now()
 );
@@ -125,7 +127,7 @@ CREATE TABLE model_versions (
   algorithm varchar(120) NOT NULL,
   training_period tstzrange NOT NULL,
   metrics jsonb NOT NULL,
-  approved_by uuid REFERENCES workers(id) ON DELETE SET NULL,
+  approved_by uuid REFERENCES workers(id),
   approved_at timestamptz,
   active boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now()
@@ -147,15 +149,18 @@ CREATE TABLE system_features (
   feature_key varchar(80) PRIMARY KEY,
   mode feature_mode NOT NULL DEFAULT 'DISABLED',
   institution_approved boolean NOT NULL DEFAULT false,
-  approved_by uuid REFERENCES workers(id) ON DELETE SET NULL,
-  changed_by uuid REFERENCES workers(id) ON DELETE SET NULL,
+  approved_by uuid REFERENCES workers(id),
+  changed_by uuid REFERENCES workers(id),
   change_reason text,
   changed_at timestamptz NOT NULL DEFAULT now()
 );
 
+INSERT INTO system_features(feature_key, mode, institution_approved, change_reason)
+VALUES ('prediction', 'DISABLED', false, 'Desactivado por defecto hasta contar con autorización institucional y un modelo aprobado.');
+
 CREATE TABLE audit_events (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  actor_id uuid REFERENCES workers(id) ON DELETE SET NULL,
+  actor_id uuid REFERENCES workers(id),
   event_type varchar(100) NOT NULL,
   object_type varchar(100) NOT NULL,
   object_id text,
@@ -176,37 +181,4 @@ INSERT INTO categories(name, description) VALUES
   ('Residuos en la vía pública', 'Residuos dispersos que dificultan el tránsito o afectan el entorno.'),
   ('Otro problema de limpieza', 'Incidencia de limpieza que no corresponde a las categorías anteriores.');
 
-INSERT INTO system_features(feature_key, mode, institution_approved, change_reason)
-VALUES ('prediction', 'DISABLED', false, 'Desactivado por defecto hasta contar con autorización institucional y un modelo aprobado.');
-`;
-
-export class InitialSchema1760000000000 implements MigrationInterface {
-  name = "InitialSchema1760000000000";
-
-  async up(queryRunner: QueryRunner): Promise<void> {
-    await queryRunner.query(initialSchema);
-  }
-
-  async down(queryRunner: QueryRunner): Promise<void> {
-    await queryRunner.query(String.raw`
-      DROP TABLE IF EXISTS audit_events;
-      DROP TABLE IF EXISTS system_features;
-      DROP TABLE IF EXISTS predictions;
-      DROP TABLE IF EXISTS model_versions;
-      DROP TABLE IF EXISTS lessons_learned;
-      DROP TABLE IF EXISTS interventions;
-      DROP TABLE IF EXISTS incident_assignments;
-      DROP TABLE IF EXISTS incident_history;
-      DROP TABLE IF EXISTS evidence;
-      DROP TABLE IF EXISTS incidents;
-      DROP TABLE IF EXISTS sectors;
-      DROP TABLE IF EXISTS categories;
-      DROP TABLE IF EXISTS citizens;
-      DROP TABLE IF EXISTS workers;
-      DROP TABLE IF EXISTS roles;
-      DROP TYPE IF EXISTS feature_mode;
-      DROP TYPE IF EXISTS incident_status;
-      DROP TYPE IF EXISTS user_role;
-    `);
-  }
-}
+COMMIT;

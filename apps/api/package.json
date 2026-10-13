@@ -4,26 +4,27 @@
   "private": true,
   "scripts": {
     "dev": "nest start --watch",
-    "build": "nest build",
+    "build": "prisma generate && nest build",
     "start": "node dist/main.js",
-    "typecheck": "tsc --noEmit",
-    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand",
-    "db:migration:show": "typeorm-ts-node-commonjs -d src/database/data-source.ts migration:show",
-    "db:migration:run": "typeorm-ts-node-commonjs -d src/database/data-source.ts migration:run",
-    "db:migration:revert": "typeorm-ts-node-commonjs -d src/database/data-source.ts migration:revert"
+    "typecheck": "prisma generate && tsc --noEmit",
+    "test": "prisma generate && node --experimental-vm-modules node_modules/jest/bin/jest.js --runInBand",
+    "db:generate": "prisma generate",
+    "db:migration:create": "prisma migrate dev",
+    "db:migration:status": "prisma migrate status",
+    "db:migration:run": "prisma migrate deploy"
   },
   "dependencies": {
     "@nestjs/common": "latest",
     "@nestjs/config": "latest",
     "@nestjs/core": "latest",
     "@nestjs/platform-express": "latest",
-    "@nestjs/typeorm": "^12.0.2",
+    "@prisma/adapter-neon": "^7.0.0",
+    "@prisma/client": "^7.0.0",
     "class-transformer": "latest",
     "class-validator": "latest",
-    "pg": "^8.23.1",
+    "dotenv": "latest",
     "reflect-metadata": "latest",
-    "rxjs": "latest",
-    "typeorm": "^1.1.2"
+    "rxjs": "latest"
   },
   "devDependencies": {
     "@nestjs/cli": "latest",
@@ -32,6 +33,7 @@
     "@types/jest": "latest",
     "@types/node": "latest",
     "jest": "latest",
+    "prisma": "^7.0.0",
     "ts-jest": "latest",
     "ts-node": "latest",
     "typescript": "^6.0.0"

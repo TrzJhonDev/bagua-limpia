@@ -42,7 +42,7 @@ Componente predictivo Python (opcional)
 | Consultas desde el frontend | TanStack Query | Gestionar caché, carga, errores y sincronización con la API. |
 | Backend | NestJS | Implementar reglas de negocio, autenticación, permisos y auditoría. |
 | API | REST con OpenAPI | Exponer contratos documentados para la aplicación y futuras integraciones. |
-| Acceso a datos | TypeORM | Modelar entidades, relaciones, migraciones y campos geográficos. |
+| Acceso a datos | Prisma ORM 7 | Modelar entidades y relaciones, generar un cliente tipado y administrar migraciones hacia Neon. |
 | Base de datos | PostgreSQL | Almacenar información transaccional y conocimiento institucional. |
 | Datos geográficos | PostGIS | Realizar consultas espaciales, búsquedas por sector y análisis territorial. |
 | Mapas | MapLibre GL JS | Mostrar mapas interactivos, marcadores y sectores. |
@@ -353,7 +353,7 @@ Estas tecnologías solo se evaluarán posteriormente si existe una necesidad dem
 ```text
 Frontend:       Next.js + React + TypeScript + Tailwind CSS
 Backend:        NestJS + REST + OpenAPI
-Base de datos:  PostgreSQL + PostGIS + TypeORM
+Base de datos:  Neon PostgreSQL + PostGIS + Prisma ORM 7
 Mapas:          MapLibre GL JS
 Archivos:       MinIO / almacenamiento S3 compatible
 Predicción:     Python + pandas + scikit-learn + joblib

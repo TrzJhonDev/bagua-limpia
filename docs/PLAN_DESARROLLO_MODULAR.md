@@ -71,7 +71,7 @@ Conectar la API con PostgreSQL/PostGIS y reemplazar los datos simulados por info
 
 ### Alcance
 
-- Integrar NestJS con TypeORM.
+- Integrar NestJS con Prisma ORM 7 y el adaptador oficial de Neon.
 - Validar las variables de entorno al iniciar la API.
 - Crear entidades, relaciones y migraciones.
 - Implementar repositorios y transacciones.
@@ -476,4 +476,4 @@ Un módulo solamente se marcará como terminado cuando cumpla todos los puntos a
 
 ## 19. Próximo trabajo
 
-El siguiente trabajo será el **Módulo 1: Base de datos y persistencia**. Se comenzará por la configuración validada de PostgreSQL/PostGIS, la integración de TypeORM, las entidades principales y una migración reproducible.
+El siguiente trabajo será el **Módulo 1: Base de datos y persistencia**. Se comenzará por la configuración validada de Neon PostgreSQL/PostGIS, la integración de Prisma ORM 7, las entidades principales y una migración reproducible.

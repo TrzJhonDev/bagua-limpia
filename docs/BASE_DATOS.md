@@ -2,33 +2,31 @@
 
 ## Alcance
 
-La API utiliza PostgreSQL con PostGIS mediante TypeORM. La aplicación no usa `synchronize`; todos los cambios de estructura deben registrarse mediante migraciones revisables.
+La API utiliza PostgreSQL con PostGIS alojado en Neon mediante Prisma ORM 7. Todos los cambios de estructura deben registrarse mediante migraciones revisables.
 
 ## Configuración
 
 ```env
 DATABASE_ENABLED=false
-DATABASE_URL=postgresql://postgres:change_me@localhost:5432/bagua_limpia
-DATABASE_SSL=false
-DATABASE_POOL_SIZE=10
+DATABASE_URL=postgresql://neondb_owner:change_me@ep-example-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require
+DIRECT_URL=postgresql://neondb_owner:change_me@ep-example.us-east-2.aws.neon.tech/neondb?sslmode=require
 ```
 
 - `DATABASE_ENABLED`: inicia la conexión al establecerse en `true`.
-- `DATABASE_URL`: contiene servidor, credenciales y base de datos.
-- `DATABASE_SSL`: debe habilitarse cuando el proveedor exija TLS.
-- `DATABASE_POOL_SIZE`: limita las conexiones abiertas por la API.
+- `DATABASE_URL`: endpoint agrupado (`-pooler`) utilizado por la API.
+- `DIRECT_URL`: endpoint directo utilizado por Prisma CLI para migraciones.
 
-La API rechaza el inicio si la persistencia está habilitada y `DATABASE_URL` conserva la contraseña `change_me`.
+La API rechaza el inicio si la persistencia está habilitada y las URLs conservan la contraseña `change_me`, o si el endpoint de ejecución no pertenece a Neon.
 
 ## Migraciones
 
 ```powershell
-pnpm --filter @bagua-limpia/api db:migration:show
+pnpm --filter @bagua-limpia/api db:migration:status
 pnpm --filter @bagua-limpia/api db:migration:run
-pnpm --filter @bagua-limpia/api db:migration:revert
+pnpm --filter @bagua-limpia/api db:migration:create
 ```
 
-La migración inicial se ejecuta dentro de una transacción y crea:
+La migración inicial de Prisma crea:
 
 - extensiones PostGIS y pgcrypto;
 - tipos enumerados para roles, estados y modos de funciones;
@@ -56,14 +54,15 @@ No se cargan sectores ficticios. Los nombres y polígonos deberán provenir de u
 - Cada cambio de estado genera historial.
 - `synchronize` debe permanecer desactivado en todos los ambientes.
 - Las migraciones aplicadas no se modifican después de llegar a un ambiente compartido; se crea una migración nueva.
+- Las columnas PostGIS y los rangos de PostgreSQL se conservan como tipos `Unsupported` en Prisma y se operan mediante SQL parametrizado.
 
 ## Comprobación de salud
 
 `GET /api/health` devuelve uno de estos estados de base de datos:
 
 - `disabled`: la persistencia está preparada pero desactivada.
-- `available`: la consulta de comprobación respondió correctamente.
-- `unavailable`: PostgreSQL está habilitado pero no respondió; la API devuelve HTTP 503 cuando puede procesar la comprobación.
+- `available`: Neon respondió correctamente.
+- `unavailable`: Neon está habilitado pero no respondió; la API devuelve HTTP 503 cuando puede procesar la comprobación.
 
 ## Respaldo y restauración
 

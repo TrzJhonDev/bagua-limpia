@@ -3,8 +3,10 @@ packages:
   - packages/*
 
 allowBuilds:
-  '@parcel/watcher': set this to true or false
-  unrs-resolver: set this to true or false
+  '@parcel/watcher': false
+  '@prisma/engines': true
+  prisma: true
+  unrs-resolver: false
 
 onlyBuiltDependencies:
   - sharp

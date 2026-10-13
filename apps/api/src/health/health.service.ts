@@ -1,13 +1,12 @@
 import { Injectable, ServiceUnavailableException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { InjectDataSource } from "@nestjs/typeorm";
-import { DataSource } from "typeorm";
+import { PrismaService } from "../prisma/prisma.service";
 
 @Injectable()
 export class HealthService {
   constructor(
     private readonly config: ConfigService,
-    @InjectDataSource() private readonly dataSource: DataSource,
+    private readonly prisma: PrismaService,
   ) {}
 
   async check() {
@@ -27,7 +26,7 @@ export class HealthService {
     }
 
     try {
-      await this.dataSource.query("SELECT 1");
+      await this.prisma.ping();
       return {
         status: "ok",
         service: "bagua-limpia-api",
@@ -40,7 +39,7 @@ export class HealthService {
         service: "bagua-limpia-api",
         database: {
           status: "unavailable",
-          message: "No fue posible comprobar la conexión con PostgreSQL.",
+          message: "No fue posible comprobar la conexión con Neon PostgreSQL.",
         },
         timestamp: checkedAt,
       });

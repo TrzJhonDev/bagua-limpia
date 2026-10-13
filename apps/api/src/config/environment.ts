@@ -3,9 +3,8 @@ export type PredictionMode = "disabled" | "descriptive" | "predictive";
 export interface ValidatedEnvironment extends NodeJS.ProcessEnv {
   API_PORT: string;
   DATABASE_ENABLED: "true" | "false";
-  DATABASE_POOL_SIZE: string;
-  DATABASE_SSL: "true" | "false";
   DATABASE_URL: string;
+  DIRECT_URL: string;
   NODE_ENV: "development" | "test" | "production";
   PREDICTION_MODE: PredictionMode;
   PREDICTION_SYSTEM_ENABLED: "true" | "false";
@@ -32,14 +31,6 @@ function parsePort(value: string | undefined, fallback: number, name: string): s
   return String(port);
 }
 
-function parsePositiveInteger(value: string | undefined, fallback: number, name: string): string {
-  const parsed = Number(value ?? fallback);
-  if (!Number.isInteger(parsed) || parsed < 1) {
-    throw new Error(`${name} debe ser un entero positivo.`);
-  }
-  return String(parsed);
-}
-
 function parseUrl(value: string | undefined, fallback: string, name: string, protocols: string[]): string {
   const candidate = value?.trim() || fallback;
   let parsed: URL;
@@ -62,12 +53,23 @@ export function validateEnvironment(input: Record<string, unknown>): ValidatedEn
   const databaseEnabled = parseBoolean(env.DATABASE_ENABLED, false, "DATABASE_ENABLED");
   const databaseUrl = parseUrl(
     env.DATABASE_URL,
-    "postgresql://postgres:change_me@localhost:5432/bagua_limpia",
+    "postgresql://neondb_owner:change_me@ep-example-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require",
     "DATABASE_URL",
     ["postgresql:", "postgres:"],
   );
-  if (databaseEnabled === "true" && new URL(databaseUrl).password === "change_me") {
-    throw new Error("DATABASE_URL debe usar una contraseña real antes de habilitar la base de datos.");
+  const directUrl = parseUrl(
+    env.DIRECT_URL,
+    "postgresql://neondb_owner:change_me@ep-example.us-east-2.aws.neon.tech/neondb?sslmode=require",
+    "DIRECT_URL",
+    ["postgresql:", "postgres:"],
+  );
+  if (databaseEnabled === "true") {
+    if (new URL(databaseUrl).password === "change_me" || new URL(directUrl).password === "change_me") {
+      throw new Error("DATABASE_URL y DIRECT_URL deben usar credenciales reales antes de habilitar Neon.");
+    }
+    if (!new URL(databaseUrl).hostname.endsWith(".neon.tech")) {
+      throw new Error("DATABASE_URL debe apuntar a un endpoint de Neon.");
+    }
   }
 
   const predictionMode = (env.PREDICTION_MODE ?? "disabled") as PredictionMode;
@@ -84,9 +86,8 @@ export function validateEnvironment(input: Record<string, unknown>): ValidatedEn
     ...env,
     API_PORT: parsePort(env.API_PORT, 3001, "API_PORT"),
     DATABASE_ENABLED: databaseEnabled,
-    DATABASE_POOL_SIZE: parsePositiveInteger(env.DATABASE_POOL_SIZE, 10, "DATABASE_POOL_SIZE"),
-    DATABASE_SSL: parseBoolean(env.DATABASE_SSL, false, "DATABASE_SSL"),
     DATABASE_URL: databaseUrl,
+    DIRECT_URL: directUrl,
     NODE_ENV: nodeEnvironment as ValidatedEnvironment["NODE_ENV"],
     PREDICTION_MODE: predictionMode,
     PREDICTION_SYSTEM_ENABLED: parseBoolean(env.PREDICTION_SYSTEM_ENABLED, false, "PREDICTION_SYSTEM_ENABLED"),
