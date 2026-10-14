@@ -34,6 +34,20 @@ enum FeatureMode {
   @@map("feature_mode")
 }
 
+enum PrincipalType {
+  CITIZEN
+  WORKER
+
+  @@map("principal_type")
+}
+
+enum AuthScope {
+  CITIZEN
+  WORKER
+
+  @@map("auth_scope")
+}
+
 model Role {
   id      String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   code    UserRole @unique
@@ -45,7 +59,7 @@ model Role {
 
 model Worker {
   id              String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  dni             String               @unique @db.Char(8)
+  dniHash         String               @unique @map("dni_hash") @db.Char(64)
   fullName        String               @map("full_name") @db.VarChar(160)
   passwordHash    String               @map("password_hash")
   roleId          String               @map("role_id") @db.Uuid
@@ -62,6 +76,7 @@ model Worker {
   approvedFeatures SystemFeature[]     @relation("FeatureApprovedBy")
   changedFeatures SystemFeature[]      @relation("FeatureChangedBy")
   auditEvents     AuditEvent[]
+  authSessions    AuthSession[]
 
   @@map("workers")
 }
@@ -72,6 +87,7 @@ model Citizen {
   registeredAt   DateTime   @default(now()) @map("registered_at") @db.Timestamptz(6)
   lastActivityAt DateTime?  @map("last_activity_at") @db.Timestamptz(6)
   incidents      Incident[]
+  authSessions   AuthSession[]
 
   @@map("citizens")
 }
@@ -254,4 +270,36 @@ model AuditEvent {
 
   @@index([occurredAt])
   @@map("audit_events")
+}
+
+model AuthSession {
+  id            String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tokenHash     String        @unique @map("token_hash") @db.Char(64)
+  principalType PrincipalType @map("principal_type")
+  citizenId     String?       @map("citizen_id") @db.Uuid
+  workerId      String?       @map("worker_id") @db.Uuid
+  expiresAt     DateTime      @map("expires_at") @db.Timestamptz(6)
+  lastSeenAt    DateTime      @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  revokedAt     DateTime?     @map("revoked_at") @db.Timestamptz(6)
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  citizen       Citizen?      @relation(fields: [citizenId], references: [id], onDelete: Cascade)
+  worker        Worker?       @relation(fields: [workerId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+  @@index([citizenId, revokedAt])
+  @@index([workerId, revokedAt])
+  @@map("auth_sessions")
+}
+
+model AuthAttempt {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  scope          AuthScope
+  identifierHash String    @map("identifier_hash") @db.Char(64)
+  ipHash         String    @map("ip_hash") @db.Char(64)
+  successful     Boolean
+  attemptedAt    DateTime  @default(now()) @map("attempted_at") @db.Timestamptz(6)
+
+  @@index([scope, identifierHash, attemptedAt])
+  @@index([ipHash, attemptedAt])
+  @@map("auth_attempts")
 }

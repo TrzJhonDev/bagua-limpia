@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { validateEnvironment } from "./config/environment";
+import { AuthModule } from "./auth/auth.module";
 import { FeatureFlagsModule } from "./feature-flags/feature-flags.module";
 import { HealthModule } from "./health/health.module";
 import { PrismaModule } from "./prisma/prisma.module";
@@ -13,6 +14,7 @@ import { PrismaModule } from "./prisma/prisma.module";
       validate: validateEnvironment,
     }),
     PrismaModule,
+    AuthModule,
     HealthModule,
     FeatureFlagsModule,
   ],

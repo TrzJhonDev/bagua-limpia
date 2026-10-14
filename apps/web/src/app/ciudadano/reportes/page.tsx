@@ -1,8 +1,10 @@
 import { Search } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import { requireCitizen } from "@/lib/server-auth";
 
-export default function TrackingPage() {
+export default async function TrackingPage() {
+  await requireCitizen();
   return (
     <main className="page-bg centered tracking-page"><section className="lookup-card tracking-card">
       <Image className="tracking-mascot" src="/images/mascota-educacion.png" alt="Mascota ambiental de Bagua con material educativo" width={1166} height={1349} />

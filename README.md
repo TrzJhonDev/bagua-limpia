@@ -11,6 +11,8 @@ Primera base técnica del proyecto:
 - API NestJS con comprobación de salud;
 - capa de persistencia Prisma 7 preparada para Neon PostgreSQL/PostGIS;
 - entidades, migración inicial y semillas institucionales;
+- sesiones seguras para ciudadanía y personal municipal;
+- DNI protegido con HMAC, contraseñas Argon2id y control de roles;
 - consulta segura del estado del componente predictivo;
 - esquema inicial para PostgreSQL/PostGIS;
 - proceso analítico opcional en Python;
@@ -85,3 +87,4 @@ infrastructure/scripts   Automatización en PowerShell
 ```
 
 Consulta [TECNOLOGIAS.md](TECNOLOGIAS.md) para conocer las decisiones técnicas completas.
+Consulta [docs/AUTENTICACION.md](docs/AUTENTICACION.md) para configurar el acceso y crear el administrador inicial.

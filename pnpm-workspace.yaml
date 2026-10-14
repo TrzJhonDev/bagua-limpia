@@ -2,11 +2,17 @@ packages:
   - apps/*
   - packages/*
 
+overrides:
+  deepmerge-ts: ^8.0.0
+  mysql2: ^3.23.1
+
 allowBuilds:
+  argon2: true
   '@parcel/watcher': false
   '@prisma/engines': true
   prisma: true
   unrs-resolver: false
+  esbuild: true
 
 onlyBuiltDependencies:
   - sharp

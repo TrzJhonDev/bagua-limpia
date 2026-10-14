@@ -1,7 +1,9 @@
 import { BrainCircuit, CircleOff, Database, ShieldCheck } from "lucide-react";
 import Link from "next/link";
+import { requireAdministrator } from "@/lib/server-auth";
 
-export default function SettingsPage() {
+export default async function SettingsPage() {
+  await requireAdministrator();
   const predictionMode = process.env.PREDICTION_MODE ?? "disabled";
   const systemEnabled = process.env.PREDICTION_SYSTEM_ENABLED === "true";
 
@@ -9,7 +11,7 @@ export default function SettingsPage() {
     <main className="page-bg">
       <div className="settings-shell">
         <Link className="back-link" href="/admin">← Volver al panel</Link>
-        <div className="page-title"><p className="kicker">Administración</p><h1>Configuración de módulos</h1><p>La escritura se habilitará después de implementar autenticación y auditoría.</p></div>
+        <div className="page-title"><p className="kicker">Administración</p><h1>Configuración de módulos</h1><p>Esta sección está restringida al rol administrador.</p></div>
         <section className="settings-card">
           <div className="settings-icon"><BrainCircuit /></div>
           <div className="settings-content">

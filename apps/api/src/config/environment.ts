@@ -2,12 +2,18 @@ export type PredictionMode = "disabled" | "descriptive" | "predictive";
 
 export interface ValidatedEnvironment extends NodeJS.ProcessEnv {
   API_PORT: string;
+  AUTH_HMAC_SECRET: string;
+  AUTH_MAX_ATTEMPTS: string;
+  AUTH_WINDOW_MINUTES: string;
   DATABASE_ENABLED: "true" | "false";
   DATABASE_URL: string;
   DIRECT_URL: string;
   NODE_ENV: "development" | "test" | "production";
   PREDICTION_MODE: PredictionMode;
   PREDICTION_SYSTEM_ENABLED: "true" | "false";
+  SESSION_COOKIE_NAME: string;
+  SESSION_TTL_MINUTES: string;
+  TRUST_PROXY_HOPS: string;
   WEB_ORIGIN: string;
 }
 
@@ -29,6 +35,22 @@ function parsePort(value: string | undefined, fallback: number, name: string): s
     throw new Error(`${name} debe ser un puerto válido entre 1 y 65535.`);
   }
   return String(port);
+}
+
+function parsePositiveInteger(value: string | undefined, fallback: number, name: string): string {
+  const parsed = Number(value ?? fallback);
+  if (!Number.isInteger(parsed) || parsed < 1) {
+    throw new Error(`${name} debe ser un entero positivo.`);
+  }
+  return String(parsed);
+}
+
+function parseNonNegativeInteger(value: string | undefined, fallback: number, name: string): string {
+  const parsed = Number(value ?? fallback);
+  if (!Number.isInteger(parsed) || parsed < 0) {
+    throw new Error(`${name} debe ser un entero igual o mayor que cero.`);
+  }
+  return String(parsed);
 }
 
 function parseUrl(value: string | undefined, fallback: string, name: string, protocols: string[]): string {
@@ -82,15 +104,31 @@ export function validateEnvironment(input: Record<string, unknown>): ValidatedEn
     throw new Error("NODE_ENV debe ser development, test o production.");
   }
 
+  const authSecret = env.AUTH_HMAC_SECRET?.trim() ?? "";
+  if (authSecret.length < 32 || authSecret.startsWith("replace_with")) {
+    throw new Error("AUTH_HMAC_SECRET debe contener al menos 32 caracteres aleatorios.");
+  }
+
+  const cookieName = env.SESSION_COOKIE_NAME?.trim() || "bagua_session";
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(cookieName)) {
+    throw new Error("SESSION_COOKIE_NAME contiene caracteres no permitidos.");
+  }
+
   return {
     ...env,
     API_PORT: parsePort(env.API_PORT, 3001, "API_PORT"),
+    AUTH_HMAC_SECRET: authSecret,
+    AUTH_MAX_ATTEMPTS: parsePositiveInteger(env.AUTH_MAX_ATTEMPTS, 5, "AUTH_MAX_ATTEMPTS"),
+    AUTH_WINDOW_MINUTES: parsePositiveInteger(env.AUTH_WINDOW_MINUTES, 15, "AUTH_WINDOW_MINUTES"),
     DATABASE_ENABLED: databaseEnabled,
     DATABASE_URL: databaseUrl,
     DIRECT_URL: directUrl,
     NODE_ENV: nodeEnvironment as ValidatedEnvironment["NODE_ENV"],
     PREDICTION_MODE: predictionMode,
     PREDICTION_SYSTEM_ENABLED: parseBoolean(env.PREDICTION_SYSTEM_ENABLED, false, "PREDICTION_SYSTEM_ENABLED"),
+    SESSION_COOKIE_NAME: cookieName,
+    SESSION_TTL_MINUTES: parsePositiveInteger(env.SESSION_TTL_MINUTES, 480, "SESSION_TTL_MINUTES"),
+    TRUST_PROXY_HOPS: parseNonNegativeInteger(env.TRUST_PROXY_HOPS, 0, "TRUST_PROXY_HOPS"),
     WEB_ORIGIN: parseUrl(env.WEB_ORIGIN, "http://localhost:3000", "WEB_ORIGIN", ["http:", "https:"]),
   };
 }

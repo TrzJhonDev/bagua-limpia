@@ -116,6 +116,10 @@ Conectar la API con PostgreSQL/PostGIS y reemplazar los datos simulados por info
 
 ## 6. Módulo 2 — Autenticación y seguridad
 
+### Estado
+
+Implementación técnica completada. Falta crear el primer administrador con la utilidad local y realizar la validación manual del acceso desde el navegador.
+
 ### Objetivo
 
 Implementar accesos reales y proteger las operaciones municipales.

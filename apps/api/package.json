@@ -11,7 +11,9 @@
     "db:generate": "prisma generate",
     "db:migration:create": "prisma migrate dev",
     "db:migration:status": "prisma migrate status",
-    "db:migration:run": "prisma migrate deploy"
+    "db:migration:run": "prisma migrate deploy",
+    "auth:init-secret": "node ../../scripts/init-auth-secret.mjs",
+    "auth:create-admin": "tsx src/scripts/create-admin.ts"
   },
   "dependencies": {
     "@nestjs/common": "latest",
@@ -20,9 +22,12 @@
     "@nestjs/platform-express": "latest",
     "@prisma/adapter-neon": "^7.0.0",
     "@prisma/client": "^7.0.0",
+    "argon2": "latest",
     "class-transformer": "latest",
     "class-validator": "latest",
+    "cookie-parser": "latest",
     "dotenv": "latest",
+    "helmet": "latest",
     "reflect-metadata": "latest",
     "rxjs": "latest"
   },
@@ -30,12 +35,14 @@
     "@nestjs/cli": "latest",
     "@nestjs/testing": "latest",
     "@types/express": "latest",
+    "@types/cookie-parser": "latest",
     "@types/jest": "latest",
     "@types/node": "latest",
     "jest": "latest",
     "prisma": "^7.0.0",
     "ts-jest": "latest",
     "ts-node": "latest",
+    "tsx": "latest",
     "typescript": "^6.0.0"
   }
 }

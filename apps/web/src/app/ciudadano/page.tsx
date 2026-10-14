@@ -1,8 +1,10 @@
 import { Camera, ChevronLeft, MapPinned, Send } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import { requireCitizen } from "@/lib/server-auth";
 
-export default function CitizenReportPage() {
+export default async function CitizenReportPage() {
+  await requireCitizen();
   return (
     <main className="page-bg"><div className="form-shell wide-form-shell">
       <Link className="back-link" href="/ciudadano/inicio"><ChevronLeft size={20} /> Volver al portal</Link>
