@@ -2,10 +2,8 @@
 
 import { ArrowRight } from "lucide-react";
 import { FormEvent, useState } from "react";
-import { useRouter } from "next/navigation";
 
 export function CitizenAccessForm() {
-  const router = useRouter();
   const [dni, setDni] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
@@ -24,8 +22,7 @@ export function CitizenAccessForm() {
       });
       const body = await response.json().catch(() => ({})) as { message?: string };
       if (!response.ok) throw new Error(body.message ?? "No fue posible iniciar el acceso ciudadano.");
-      router.push("/ciudadano/inicio");
-      router.refresh();
+      window.location.replace("/ciudadano/inicio");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "No fue posible iniciar el acceso ciudadano.");
     } finally {

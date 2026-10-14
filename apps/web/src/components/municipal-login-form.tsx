@@ -2,10 +2,8 @@
 
 import { LogIn } from "lucide-react";
 import { FormEvent, useState } from "react";
-import { useRouter } from "next/navigation";
 
 export function MunicipalLoginForm() {
-  const router = useRouter();
   const [dni, setDni] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -25,8 +23,7 @@ export function MunicipalLoginForm() {
       });
       const body = await response.json().catch(() => ({})) as { message?: string };
       if (!response.ok) throw new Error(body.message ?? "No fue posible iniciar sesión.");
-      router.push("/admin");
-      router.refresh();
+      window.location.replace("/admin");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "No fue posible iniciar sesión.");
     } finally {
