@@ -32,6 +32,16 @@ Ejecuta desde PowerShell:
 
 El script solicita DNI, nombre y contraseña. La contraseña no se muestra, no se escribe en archivos y las variables temporales se eliminan al finalizar. La contraseña debe tener entre 12 y 128 caracteres.
 
+## Restablecer la contraseña del personal
+
+Si una persona autorizada olvida su contraseña, ejecuta desde PowerShell:
+
+```powershell
+.\infrastructure\scripts\reset-worker-password.ps1
+```
+
+El comando solicita dos veces la contraseña nueva, actualiza únicamente la cuenta que corresponde al DNI y cierra sus sesiones anteriores. La operación queda registrada en la auditoría sin almacenar el DNI ni la contraseña en texto visible.
+
 ## Endpoints
 
 - `POST /api/auth/citizen/session`: acceso ciudadano limitado.

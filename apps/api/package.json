@@ -13,7 +13,8 @@
     "db:migration:status": "prisma migrate status",
     "db:migration:run": "prisma migrate deploy",
     "auth:init-secret": "node ../../scripts/init-auth-secret.mjs",
-    "auth:create-admin": "tsx src/scripts/create-admin.ts"
+    "auth:create-admin": "tsx src/scripts/create-admin.ts",
+    "auth:reset-password": "tsx src/scripts/reset-worker-password.ts"
   },
   "dependencies": {
     "@nestjs/common": "latest",
