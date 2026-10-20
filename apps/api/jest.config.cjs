@@ -1,6 +1,6 @@
 module.exports = {
   clearMocks: true,
-  collectCoverageFrom: ["src/**/*.ts", "!src/main.ts", "!src/database/migrations/**"],
+  collectCoverageFrom: ["src/**/*.ts", "!src/main.ts"],
   extensionsToTreatAsEsm: [".ts"],
   moduleFileExtensions: ["js", "json", "ts"],
   moduleNameMapper: { "^(\\.{1,2}/.*)\\.js$": "$1" },

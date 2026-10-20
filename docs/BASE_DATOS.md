@@ -1,69 +1,77 @@
 # Base de datos de Bagua Limpia
 
-## Alcance
+## Fuente de verdad
 
-La API utiliza PostgreSQL con PostGIS alojado en Neon mediante Prisma ORM 7. Todos los cambios de estructura deben registrarse mediante migraciones revisables.
+La persistencia activa utiliza MySQL 8 con Prisma ORM 7:
 
-## Configuración
+- `apps/api/prisma/schema.prisma`: modelo activo;
+- `apps/api/prisma.config.ts`: configuración de Prisma CLI;
+- `apps/api/prisma/migrations-mysql/`: único historial ejecutable por la configuración actual;
+- `apps/api/src/prisma/prisma.service.ts`: conexión de la API mediante `@prisma/adapter-mariadb`.
+
+`apps/api/prisma/migrations/` conserva el historial anterior de PostgreSQL como referencia. Su `migration_lock.toml` declara ese proveedor, pero Prisma CLI no utiliza ese directorio. No deben mezclarse migraciones de ambos motores.
+
+## Configuración local
 
 ```env
 DATABASE_ENABLED=false
-DATABASE_URL=postgresql://neondb_owner:change_me@ep-example-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require
-DIRECT_URL=postgresql://neondb_owner:change_me@ep-example.us-east-2.aws.neon.tech/neondb?sslmode=require
+DATABASE_URL=mysql://bagua_limpia_dev:change_me@localhost:3306/bagua_limpia_dev
+DIRECT_URL=mysql://bagua_limpia_dev:change_me@localhost:3306/bagua_limpia_dev
+INCIDENT_CREATION_ENABLED=false
 ```
 
-- `DATABASE_ENABLED`: inicia la conexión al establecerse en `true`.
-- `DATABASE_URL`: endpoint agrupado (`-pooler`) utilizado por la API.
-- `DIRECT_URL`: endpoint directo utilizado por Prisma CLI para migraciones.
+- `DATABASE_ENABLED` controla si la API abre la conexión.
+- `DATABASE_URL` es utilizada por la API.
+- `DIRECT_URL` es utilizada por Prisma CLI.
+- `INCIDENT_CREATION_ENABLED` está reservada para una integración futura; establecerla en `true` no habilita la publicación actual.
 
-La API rechaza el inicio si la persistencia está habilitada y las URLs conservan la contraseña `change_me`, o si el endpoint de ejecución no pertenece a Neon.
+Las contraseñas con caracteres especiales deben codificarse como URL. El repositorio solo contiene valores de ejemplo; las credenciales reales permanecen en el `.env` local ignorado por Git.
 
-## Migraciones
+## Comandos
+
+Todos se ejecutan desde la raíz:
 
 ```powershell
-pnpm --filter @bagua-limpia/api db:migration:status
-pnpm --filter @bagua-limpia/api db:migration:run
-pnpm --filter @bagua-limpia/api db:migration:create
+# Generar el cliente sin modificar la base
+pnpm db:generate
+
+# Consultar migraciones pendientes
+pnpm db:migrate:status
+
+# Aplicar migraciones versionadas
+pnpm db:migrate:deploy
+
+# Crear una migración durante desarrollo controlado
+pnpm db:migrate:dev
 ```
 
-La migración inicial de Prisma crea:
+`db:migrate:dev` no debe ejecutarse contra bases compartidas o productivas. Una migración aplicada no se modifica; cualquier cambio posterior se registra en una migración nueva.
 
-- extensiones PostGIS y pgcrypto;
-- tipos enumerados para roles, estados y modos de funciones;
-- tablas operativas, analíticas y de auditoría;
-- índices geográficos y de consulta;
+## Modelo y reglas
+
+La migración MySQL inicial incorpora tablas operativas, analíticas y de auditoría, además de:
+
 - roles y categorías iniciales;
+- coordenadas validadas como latitud y longitud;
+- límites de sectores como GeoJSON;
+- una sola asignación activa por incidencia;
+- sesiones con exactamente un titular;
 - configuración predictiva desactivada.
 
-## Datos iniciales
+Reglas permanentes:
 
-Se incluyen únicamente catálogos conocidos por el documento del proyecto:
+- los DNI se almacenan protegidos, nunca como texto visible;
+- las fotografías permanecen fuera de MySQL y `evidence` conserva sus metadatos;
+- los sectores reales requieren una fuente municipal validada;
+- los datos de demostración deben marcarse como sintéticos;
+- la creación de incidencias responde `503` hasta disponer de verificación de identidad autorizada y persistida.
 
-- operador municipal;
-- supervisor;
-- administrador;
-- categorías de incidencias documentadas.
+## Salud y operación
 
-No se cargan sectores ficticios. Los nombres y polígonos deberán provenir de una fuente municipal validada. Cuando se requieran demostraciones, cada registro correspondiente debe marcarse con `is_synthetic=true`.
+`GET /api/health` informa:
 
-## Reglas
+- `disabled`: conexión desactivada;
+- `available`: MySQL disponible;
+- `unavailable`: conexión habilitada pero no disponible, con HTTP `503`.
 
-- Las fotografías permanecen fuera de PostgreSQL; la tabla `evidence` conserva metadatos y referencias.
-- El DNI ciudadano se guarda como valor protegido, nunca como texto visible.
-- Solo puede existir una asignación activa por incidencia.
-- Cada cambio de estado genera historial.
-- `synchronize` debe permanecer desactivado en todos los ambientes.
-- Las migraciones aplicadas no se modifican después de llegar a un ambiente compartido; se crea una migración nueva.
-- Las columnas PostGIS y los rangos de PostgreSQL se conservan como tipos `Unsupported` en Prisma y se operan mediante SQL parametrizado.
-
-## Comprobación de salud
-
-`GET /api/health` devuelve uno de estos estados de base de datos:
-
-- `disabled`: la persistencia está preparada pero desactivada.
-- `available`: Neon respondió correctamente.
-- `unavailable`: Neon está habilitado pero no respondió; la API devuelve HTTP 503 cuando puede procesar la comprobación.
-
-## Respaldo y restauración
-
-Los scripts automáticos de respaldo y restauración se incorporarán en el módulo de calidad y despliegue. Antes de producción se deberá probar la restauración sobre una base vacía y documentar el tiempo de recuperación.
+Los procedimientos automatizados de respaldo y restauración todavía no están implementados. Antes de producción deben probarse sobre una base temporal aislada.

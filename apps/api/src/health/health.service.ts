@@ -39,7 +39,7 @@ export class HealthService {
         service: "bagua-limpia-api",
         database: {
           status: "unavailable",
-          message: "No fue posible comprobar la conexión con Neon PostgreSQL.",
+          message: "No fue posible comprobar la conexión con MySQL.",
         },
         timestamp: checkedAt,
       });

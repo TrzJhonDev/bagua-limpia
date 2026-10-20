@@ -6,10 +6,17 @@
   "packageManager": "pnpm@11.25.0",
   "scripts": {
     "dev": "turbo dev",
+    "dev:api": "pnpm --filter @bagua-limpia/api dev",
+    "dev:web": "pnpm --filter @bagua-limpia/web dev",
     "build": "turbo build",
     "typecheck": "turbo typecheck",
     "test": "turbo test",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "db:generate": "pnpm --filter @bagua-limpia/api db:generate",
+    "db:migrate:status": "pnpm --filter @bagua-limpia/api db:migration:status",
+    "db:migrate:deploy": "pnpm --filter @bagua-limpia/api db:migration:run",
+    "db:migrate:dev": "pnpm --filter @bagua-limpia/api db:migration:create",
+    "auth:init-secret": "pnpm --filter @bagua-limpia/api auth:init-secret"
   },
   "devDependencies": {
     "prettier": "latest",

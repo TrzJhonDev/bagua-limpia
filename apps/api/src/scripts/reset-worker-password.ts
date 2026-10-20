@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { resolve } from "node:path";
-import { PrismaNeon } from "@prisma/adapter-neon";
+import { PrismaMariaDb } from "@prisma/adapter-mariadb";
 import { argon2id, hash } from "argon2";
 import { config as loadEnvironment } from "dotenv";
 import { PrismaClient } from "../generated/prisma/client";
@@ -24,7 +24,7 @@ async function main() {
     throw new Error("La contraseña debe tener entre 12 y 128 caracteres.");
   }
 
-  const adapter = new PrismaNeon({ connectionString });
+  const adapter = new PrismaMariaDb(connectionString);
   const prisma = new PrismaClient({ adapter });
 
   try {

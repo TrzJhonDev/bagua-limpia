@@ -1,90 +1,89 @@
 # Bagua Limpia
 
-Plataforma web para registrar, ubicar y gestionar incidencias de limpieza pública de la Municipalidad Provincial de Bagua.
+Plataforma web de la Municipalidad Provincial de Bagua para el registro y la gestión de incidencias de limpieza pública.
 
-## Estado
+## Arquitectura actual
 
-Primera base técnica del proyecto:
+- `apps/web`: interfaz Next.js y React para ciudadanía y personal municipal.
+- `apps/api`: API NestJS, autenticación, autorización, reglas de negocio y acceso a datos.
+- `apps/api/prisma/schema.prisma`: modelo de datos activo.
+- `apps/api/prisma/migrations-mysql`: historial de migraciones activo para MySQL.
+- `services/prediction`: componente Python opcional, desactivado por defecto.
+- `infrastructure/scripts`: utilidades operativas de PowerShell.
+- `scripts`: utilidades internas invocadas por los paquetes.
+- `docs`: documentación especializada de base de datos, autenticación e identidad visual.
 
-- portal ciudadano responsive;
-- panel administrativo inicial;
-- API NestJS con comprobación de salud;
-- capa de persistencia Prisma 7 preparada para Neon PostgreSQL/PostGIS;
-- entidades, migración inicial y semillas institucionales;
-- sesiones seguras para ciudadanía y personal municipal;
-- DNI protegido con HMAC, contraseñas Argon2id y control de roles;
-- consulta segura del estado del componente predictivo;
-- esquema inicial para PostgreSQL/PostGIS;
-- proceso analítico opcional en Python;
-- ejecución local sin Docker.
+No existen paquetes compartidos porque actualmente no hay código reutilizado que justifique esa capa.
 
 ## Requisitos
 
-- Node.js LTS compatible con las dependencias instaladas;
-- pnpm;
-- una base PostgreSQL alojada en Neon con PostGIS habilitado;
-- Python 3.12 o posterior para el componente analítico opcional.
+- Node.js compatible con el lockfile.
+- pnpm `11.25.0`.
+- MySQL 8 para usar persistencia local.
+- Python 3.12 o posterior solamente para el componente predictivo opcional.
 
-## Instalación
+## Preparación local
+
+Todos los comandos se ejecutan desde la raíz del repositorio.
 
 ```powershell
 Copy-Item .env.example .env
-pnpm install
-pnpm typecheck
+pnpm install --frozen-lockfile
+pnpm auth:init-secret
+```
+
+Configura el `.env` local sin incorporar credenciales a Git. La web usa `http://localhost:3000` y la API `http://localhost:3001/api`.
+
+## Desarrollo
+
+```powershell
+# Web y API simultáneamente
 pnpm dev
+
+# Solo una aplicación
+pnpm dev:web
+pnpm dev:api
 ```
 
-La web utiliza `http://localhost:3000` y la API `http://localhost:3001/api`.
+En Windows también puede utilizarse `infrastructure/scripts/start-development.ps1`.
 
-La persistencia se mantiene desactivada mientras `DATABASE_ENABLED=false`. Esto permite trabajar en la interfaz antes de instalar PostgreSQL, pero ningún dato se conservará hasta habilitarla.
-
-## Base de datos en Neon, sin Docker ni servidor local
-
-1. Crear el proyecto `bagua-limpia` en Neon.
-2. Copiar la URL agrupada de Neon en `DATABASE_URL`.
-3. Copiar la URL directa en `DIRECT_URL`.
-4. Establecer `DATABASE_ENABLED=true`.
-5. Ejecutar la migración de Prisma:
+## Validación
 
 ```powershell
-pnpm --filter @bagua-limpia/api db:migration:run
+pnpm typecheck
+pnpm test
+pnpm build
 ```
 
-Para consultar el estado o crear una migración durante el desarrollo:
+La prueba web disponible actualmente solo informa que las pruebas automatizadas de interfaz están pendientes. La API sí dispone de pruebas unitarias ejecutables.
+
+## Base de datos
+
+MySQL es el único motor activo. La configuración de Prisma apunta exclusivamente a `apps/api/prisma/migrations-mysql`.
 
 ```powershell
-pnpm --filter @bagua-limpia/api db:migration:status
-pnpm --filter @bagua-limpia/api db:migration:create
+pnpm db:generate
+pnpm db:migrate:status
+pnpm db:migrate:deploy
+
+# Solo para crear una migración nueva durante desarrollo controlado
+pnpm db:migrate:dev
 ```
 
-La migración crea las extensiones, tipos, tablas, índices, roles, categorías y la configuración inicial del módulo predictivo. Los sectores geográficos no se inventan: se cargarán cuando la municipalidad proporcione límites validados.
+No se debe ejecutar `db:migrate:dev` contra una base compartida o productiva. Consulta [docs/BASE_DATOS.md](docs/BASE_DATOS.md) antes de modificar el esquema.
 
-## Predicción desactivable
+## Seguridad y estado funcional
 
-El componente predictivo se inicia desactivado. Su disponibilidad efectiva exige autorización institucional, configuración administrativa, datos suficientes y un modelo aprobado.
+- Las sesiones se almacenan en el servidor; el navegador recibe una cookie `HttpOnly`.
+- Los DNI se protegen con HMAC y las contraseñas del personal con Argon2id.
+- Una sesión ciudadana no demuestra identidad real.
+- La creación de incidencias permanece bloqueada incondicionalmente con HTTP `503`.
+- `INCIDENT_CREATION_ENABLED=true` no habilita publicaciones sin un mecanismo autorizado y persistido de verificación de identidad.
+- El componente predictivo permanece desactivado hasta contar con autorización institucional, datos suficientes y un modelo aprobado.
 
-```env
-PREDICTION_SYSTEM_ENABLED=false
-PREDICTION_MODE=disabled
-```
+## Documentación
 
-Modos admitidos:
-
-- `disabled`: no se generan ni muestran predicciones;
-- `descriptive`: se muestran históricos e indicadores, sin estimaciones futuras;
-- `predictive`: se permiten estimaciones de un modelo aprobado.
-
-El registro, seguimiento, mapa, intervenciones y lecciones aprendidas deben funcionar aunque Python no esté disponible.
-
-## Estructura
-
-```text
-apps/web                 Next.js
-apps/api                 NestJS
-services/prediction      Python y scikit-learn
-database/migrations      PostgreSQL/PostGIS
-infrastructure/scripts   Automatización en PowerShell
-```
-
-Consulta [TECNOLOGIAS.md](TECNOLOGIAS.md) para conocer las decisiones técnicas completas.
-Consulta [docs/AUTENTICACION.md](docs/AUTENTICACION.md) para configurar el acceso y crear el administrador inicial.
+- [Tecnologías y responsabilidades](TECNOLOGIAS.md)
+- [Base de datos y migraciones](docs/BASE_DATOS.md)
+- [Autenticación y seguridad](docs/AUTENTICACION.md)
+- [Identidad visual](docs/IDENTIDAD_VISUAL.md)

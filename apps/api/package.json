@@ -21,7 +21,7 @@
     "@nestjs/config": "latest",
     "@nestjs/core": "latest",
     "@nestjs/platform-express": "latest",
-    "@prisma/adapter-neon": "^7.0.0",
+    "@prisma/adapter-mariadb": "7.10.0",
     "@prisma/client": "^7.0.0",
     "argon2": "latest",
     "class-transformer": "latest",

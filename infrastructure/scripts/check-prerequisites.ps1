@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 $requirements = @(
     @{ Name = 'Node.js'; Command = 'node'; Argument = '--version' },
     @{ Name = 'pnpm'; Command = 'pnpm'; Argument = '--version' },
-    @{ Name = 'PostgreSQL'; Command = 'psql'; Argument = '--version' },
+    @{ Name = 'MySQL'; Command = 'mysql'; Argument = '--version' },
     @{ Name = 'Python'; Command = 'python'; Argument = '--version' }
 )
 

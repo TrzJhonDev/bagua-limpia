@@ -8,6 +8,8 @@ export interface ValidatedEnvironment extends NodeJS.ProcessEnv {
   DATABASE_ENABLED: "true" | "false";
   DATABASE_URL: string;
   DIRECT_URL: string;
+  INCIDENT_CREATION_ENABLED: "true" | "false";
+  INCIDENT_IDEMPOTENCY_TTL_HOURS: string;
   NODE_ENV: "development" | "test" | "production";
   PREDICTION_MODE: PredictionMode;
   PREDICTION_SYSTEM_ENABLED: "true" | "false";
@@ -75,22 +77,19 @@ export function validateEnvironment(input: Record<string, unknown>): ValidatedEn
   const databaseEnabled = parseBoolean(env.DATABASE_ENABLED, false, "DATABASE_ENABLED");
   const databaseUrl = parseUrl(
     env.DATABASE_URL,
-    "postgresql://neondb_owner:change_me@ep-example-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require",
+    "mysql://bagua_limpia_dev:change_me@localhost:3306/bagua_limpia_dev",
     "DATABASE_URL",
-    ["postgresql:", "postgres:"],
+    ["mysql:"],
   );
   const directUrl = parseUrl(
     env.DIRECT_URL,
-    "postgresql://neondb_owner:change_me@ep-example.us-east-2.aws.neon.tech/neondb?sslmode=require",
+    "mysql://bagua_limpia_dev:change_me@localhost:3306/bagua_limpia_dev",
     "DIRECT_URL",
-    ["postgresql:", "postgres:"],
+    ["mysql:"],
   );
   if (databaseEnabled === "true") {
     if (new URL(databaseUrl).password === "change_me" || new URL(directUrl).password === "change_me") {
-      throw new Error("DATABASE_URL y DIRECT_URL deben usar credenciales reales antes de habilitar Neon.");
-    }
-    if (!new URL(databaseUrl).hostname.endsWith(".neon.tech")) {
-      throw new Error("DATABASE_URL debe apuntar a un endpoint de Neon.");
+      throw new Error("DATABASE_URL y DIRECT_URL deben usar credenciales reales antes de habilitar MySQL.");
     }
   }
 
@@ -123,6 +122,16 @@ export function validateEnvironment(input: Record<string, unknown>): ValidatedEn
     DATABASE_ENABLED: databaseEnabled,
     DATABASE_URL: databaseUrl,
     DIRECT_URL: directUrl,
+    INCIDENT_CREATION_ENABLED: parseBoolean(
+      env.INCIDENT_CREATION_ENABLED,
+      false,
+      "INCIDENT_CREATION_ENABLED",
+    ),
+    INCIDENT_IDEMPOTENCY_TTL_HOURS: parsePositiveInteger(
+      env.INCIDENT_IDEMPOTENCY_TTL_HOURS,
+      24,
+      "INCIDENT_IDEMPOTENCY_TTL_HOURS",
+    ),
     NODE_ENV: nodeEnvironment as ValidatedEnvironment["NODE_ENV"],
     PREDICTION_MODE: predictionMode,
     PREDICTION_SYSTEM_ENABLED: parseBoolean(env.PREDICTION_SYSTEM_ENABLED, false, "PREDICTION_SYSTEM_ENABLED"),

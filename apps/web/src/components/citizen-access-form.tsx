@@ -1,15 +1,20 @@
 "use client";
 
 import { ArrowRight } from "lucide-react";
-import { FormEvent, useState } from "react";
+import { FormEvent, useRef, useState } from "react";
 
 export function CitizenAccessForm() {
+  const dniInput = useRef<HTMLInputElement>(null);
   const [dni, setDni] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!/^\d{8}$/.test(dni)) { setError("Ingresa un DNI válido de 8 dígitos."); return; }
+    if (!/^\d{8}$/.test(dni)) {
+      setError("Ingresa un DNI válido de 8 dígitos.");
+      requestAnimationFrame(() => dniInput.current?.focus());
+      return;
+    }
     setError("");
     setPending(true);
     try {
@@ -30,12 +35,12 @@ export function CitizenAccessForm() {
     }
   }
   return (
-    <form className="access-form" onSubmit={submit} noValidate>
+    <form className="access-form" onSubmit={submit} noValidate aria-busy={pending}>
       <label htmlFor="citizen-dni">DNI</label>
-      <input id="citizen-dni" name="dni" inputMode="numeric" autoComplete="off" maxLength={8} value={dni} onChange={(event) => setDni(event.target.value.replace(/\D/g, ""))} aria-describedby={error ? "citizen-dni-error" : "citizen-dni-help"} placeholder="8 dígitos" />
+      <input ref={dniInput} id="citizen-dni" name="dni" inputMode="numeric" autoComplete="off" maxLength={8} value={dni} onChange={(event) => setDni(event.target.value.replace(/\D/g, ""))} aria-invalid={Boolean(error)} aria-describedby={error ? "citizen-dni-error" : "citizen-dni-help"} placeholder="8 dígitos" />
       <span id="citizen-dni-help" className="field-help">Solo números, sin espacios.</span>
       {error && <span id="citizen-dni-error" className="field-error" role="alert">{error}</span>}
-      <button className="button primary full" type="submit" disabled={pending}>{pending ? "Ingresando…" : "Continuar"} <ArrowRight size={19} /></button>
+      <button className="button primary full" type="submit" disabled={pending}>{pending ? "Ingresando…" : "Continuar"} <ArrowRight size={19} aria-hidden="true" /></button>
     </form>
   );
 }

@@ -4,7 +4,7 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider = "mysql"
 }
 
 enum UserRole {
@@ -49,7 +49,7 @@ enum AuthScope {
 }
 
 model Role {
-  id      String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  id      String   @id @default(uuid()) @db.Char(36)
   code    UserRole @unique
   name    String   @db.VarChar(80)
   workers Worker[]
@@ -58,44 +58,45 @@ model Role {
 }
 
 model Worker {
-  id              String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  dniHash         String               @unique @map("dni_hash") @db.Char(64)
-  fullName        String               @map("full_name") @db.VarChar(160)
-  passwordHash    String               @map("password_hash")
-  roleId          String               @map("role_id") @db.Uuid
-  active          Boolean              @default(true)
-  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime             @default(now()) @map("updated_at") @db.Timestamptz(6)
-  role            Role                 @relation(fields: [roleId], references: [id])
-  histories       IncidentHistory[]
-  assignments     IncidentAssignment[] @relation("AssignedWorker")
-  assignmentsMade IncidentAssignment[] @relation("AssignedBy")
-  interventions   Intervention[]
-  lessons         LessonLearned[]
-  approvedModels  ModelVersion[]
-  approvedFeatures SystemFeature[]     @relation("FeatureApprovedBy")
-  changedFeatures SystemFeature[]      @relation("FeatureChangedBy")
-  auditEvents     AuditEvent[]
-  authSessions    AuthSession[]
+  id               String               @id @default(uuid()) @db.Char(36)
+  dniHash          String               @unique @map("dni_hash") @db.Char(64)
+  fullName         String               @map("full_name") @db.VarChar(160)
+  passwordHash     String               @map("password_hash") @db.Text
+  roleId           String               @map("role_id") @db.Char(36)
+  active           Boolean              @default(true)
+  createdAt        DateTime             @default(now()) @map("created_at") @db.DateTime(6)
+  updatedAt        DateTime             @default(now()) @map("updated_at") @db.DateTime(6)
+  role             Role                 @relation(fields: [roleId], references: [id])
+  histories        IncidentHistory[]
+  assignments      IncidentAssignment[] @relation("AssignedWorker")
+  assignmentsMade  IncidentAssignment[] @relation("AssignedBy")
+  interventions    Intervention[]
+  lessons          LessonLearned[]
+  approvedModels   ModelVersion[]
+  approvedFeatures SystemFeature[]      @relation("FeatureApprovedBy")
+  changedFeatures  SystemFeature[]      @relation("FeatureChangedBy")
+  auditEvents      AuditEvent[]
+  authSessions     AuthSession[]
 
   @@map("workers")
 }
 
 model Citizen {
-  id             String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  dniHash        String     @unique @map("dni_hash")
-  registeredAt   DateTime   @default(now()) @map("registered_at") @db.Timestamptz(6)
-  lastActivityAt DateTime?  @map("last_activity_at") @db.Timestamptz(6)
-  incidents      Incident[]
-  authSessions   AuthSession[]
+  id                 String                      @id @default(uuid()) @db.Char(36)
+  dniHash            String                      @unique @map("dni_hash") @db.Char(64)
+  registeredAt       DateTime                    @default(now()) @map("registered_at") @db.DateTime(6)
+  lastActivityAt     DateTime?                   @map("last_activity_at") @db.DateTime(6)
+  incidents          Incident[]
+  submissionRequests IncidentSubmissionRequest[]
+  authSessions       AuthSession[]
 
   @@map("citizens")
 }
 
 model Category {
-  id          String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  id          String     @id @default(uuid()) @db.Char(36)
   name        String     @unique @db.VarChar(100)
-  description String?
+  description String?    @db.Text
   active      Boolean    @default(true)
   incidents   Incident[]
 
@@ -103,11 +104,11 @@ model Category {
 }
 
 model Sector {
-  id          String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name        String                   @unique @db.VarChar(120)
-  boundary    Unsupported("geometry")?
-  active      Boolean                  @default(true)
-  isSynthetic Boolean                  @default(false) @map("is_synthetic")
+  id          String       @id @default(uuid()) @db.Char(36)
+  name        String       @unique @db.VarChar(120)
+  boundary    Json?        @map("boundary_geojson")
+  active      Boolean      @default(true)
+  isSynthetic Boolean      @default(false) @map("is_synthetic")
   incidents   Incident[]
   predictions Prediction[]
 
@@ -115,52 +116,70 @@ model Sector {
 }
 
 model Incident {
-  id               String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  publicCode       String               @unique @map("public_code") @db.VarChar(30)
-  citizenId        String?              @map("citizen_id") @db.Uuid
-  categoryId       String               @map("category_id") @db.Uuid
-  sectorId         String?              @map("sector_id") @db.Uuid
-  description      String
-  status           IncidentStatus       @default(REPORTED)
-  location         Unsupported("geometry")
-  addressReference String?              @map("address_reference") @db.VarChar(300)
-  isSynthetic      Boolean              @default(false) @map("is_synthetic")
-  createdAt        DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime             @default(now()) @map("updated_at") @db.Timestamptz(6)
-  citizen          Citizen?             @relation(fields: [citizenId], references: [id])
-  category         Category             @relation(fields: [categoryId], references: [id])
-  sector           Sector?              @relation(fields: [sectorId], references: [id])
-  evidence         Evidence[]
-  history          IncidentHistory[]
-  assignments      IncidentAssignment[]
-  interventions    Intervention[]
+  id                 String                      @id @default(uuid()) @db.Char(36)
+  publicCode         String                      @unique @map("public_code") @db.VarChar(30)
+  citizenId          String?                     @map("citizen_id") @db.Char(36)
+  categoryId         String                      @map("category_id") @db.Char(36)
+  sectorId           String?                     @map("sector_id") @db.Char(36)
+  description        String                      @db.Text
+  status             IncidentStatus              @default(REPORTED)
+  latitude           Decimal                     @db.Decimal(9, 6)
+  longitude          Decimal                     @db.Decimal(9, 6)
+  addressReference   String?                     @map("address_reference") @db.VarChar(300)
+  isSynthetic        Boolean                     @default(false) @map("is_synthetic")
+  createdAt          DateTime                    @default(now()) @map("created_at") @db.DateTime(6)
+  updatedAt          DateTime                    @default(now()) @map("updated_at") @db.DateTime(6)
+  citizen            Citizen?                    @relation(fields: [citizenId], references: [id])
+  category           Category                    @relation(fields: [categoryId], references: [id])
+  sector             Sector?                     @relation(fields: [sectorId], references: [id])
+  evidence           Evidence[]
+  history            IncidentHistory[]
+  assignments        IncidentAssignment[]
+  interventions      Intervention[]
+  submissionRequests IncidentSubmissionRequest[]
 
   @@index([status, createdAt])
   @@map("incidents")
 }
 
+model IncidentSubmissionRequest {
+  id                 String   @id @default(uuid()) @db.Char(36)
+  citizenId          String   @map("citizen_id") @db.Char(36)
+  idempotencyKeyHash String   @map("idempotency_key_hash") @db.Char(64)
+  requestFingerprint String   @map("request_fingerprint") @db.Char(64)
+  incidentId         String   @map("incident_id") @db.Char(36)
+  createdAt          DateTime @default(now()) @map("created_at") @db.DateTime(6)
+  expiresAt          DateTime @map("expires_at") @db.DateTime(6)
+  citizen            Citizen  @relation(fields: [citizenId], references: [id], onDelete: Cascade)
+  incident           Incident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+
+  @@unique([citizenId, idempotencyKeyHash])
+  @@index([expiresAt])
+  @@map("incident_submission_requests")
+}
+
 model Evidence {
-  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  incidentId String   @map("incident_id") @db.Uuid
-  objectKey  String   @map("object_key")
+  id         String   @id @default(uuid()) @db.Char(36)
+  incidentId String   @map("incident_id") @db.Char(36)
+  objectKey  String   @map("object_key") @db.Text
   mediaType  String   @map("media_type") @db.VarChar(100)
   byteSize   BigInt   @map("byte_size")
   sha256     String   @db.Char(64)
-  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdAt  DateTime @default(now()) @map("created_at") @db.DateTime(6)
   incident   Incident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
 
   @@map("evidence")
 }
 
 model IncidentHistory {
-  id             String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  incidentId     String          @map("incident_id") @db.Uuid
+  id             String          @id @default(uuid()) @db.Char(36)
+  incidentId     String          @map("incident_id") @db.Char(36)
   previousStatus IncidentStatus? @map("previous_status")
   newStatus      IncidentStatus  @map("new_status")
-  workerId       String?         @map("worker_id") @db.Uuid
-  observation    String?
+  workerId       String?         @map("worker_id") @db.Char(36)
+  observation    String?         @db.Text
   isPublic       Boolean         @default(false) @map("is_public")
-  changedAt      DateTime        @default(now()) @map("changed_at") @db.Timestamptz(6)
+  changedAt      DateTime        @default(now()) @map("changed_at") @db.DateTime(6)
   incident       Incident        @relation(fields: [incidentId], references: [id])
   worker         Worker?         @relation(fields: [workerId], references: [id])
 
@@ -168,14 +187,14 @@ model IncidentHistory {
 }
 
 model IncidentAssignment {
-  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  incidentId   String    @map("incident_id") @db.Uuid
-  workerId     String    @map("worker_id") @db.Uuid
-  assignedById String    @map("assigned_by") @db.Uuid
+  id           String    @id @default(uuid()) @db.Char(36)
+  incidentId   String    @map("incident_id") @db.Char(36)
+  workerId     String    @map("worker_id") @db.Char(36)
+  assignedById String    @map("assigned_by") @db.Char(36)
   active       Boolean   @default(true)
-  assignedAt   DateTime  @default(now()) @map("assigned_at") @db.Timestamptz(6)
-  unassignedAt DateTime? @map("unassigned_at") @db.Timestamptz(6)
-  incident     Incident  @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  assignedAt   DateTime  @default(now()) @map("assigned_at") @db.DateTime(6)
+  unassignedAt DateTime? @map("unassigned_at") @db.DateTime(6)
+  incident     Incident  @relation(fields: [incidentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   worker       Worker    @relation("AssignedWorker", fields: [workerId], references: [id])
   assignedBy   Worker    @relation("AssignedBy", fields: [assignedById], references: [id])
 
@@ -184,28 +203,28 @@ model IncidentAssignment {
 }
 
 model Intervention {
-  id           String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  incidentId   String          @map("incident_id") @db.Uuid
-  workerId     String?         @map("worker_id") @db.Uuid
-  action       String
-  result       String          @db.VarChar(40)
-  performedAt  DateTime        @map("performed_at") @db.Timestamptz(6)
-  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
-  incident     Incident        @relation(fields: [incidentId], references: [id])
-  worker       Worker?         @relation(fields: [workerId], references: [id])
-  lessons      LessonLearned[]
+  id          String          @id @default(uuid()) @db.Char(36)
+  incidentId  String          @map("incident_id") @db.Char(36)
+  workerId    String?         @map("worker_id") @db.Char(36)
+  action      String          @db.Text
+  result      String          @db.VarChar(40)
+  performedAt DateTime        @map("performed_at") @db.DateTime(6)
+  createdAt   DateTime        @default(now()) @map("created_at") @db.DateTime(6)
+  incident    Incident        @relation(fields: [incidentId], references: [id])
+  worker      Worker?         @relation(fields: [workerId], references: [id])
+  lessons     LessonLearned[]
 
   @@map("interventions")
 }
 
 model LessonLearned {
-  id             String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  interventionId String       @map("intervention_id") @db.Uuid
-  content        String
+  id             String       @id @default(uuid()) @db.Char(36)
+  interventionId String       @map("intervention_id") @db.Char(36)
+  content        String       @db.Text
   status         String       @default("DRAFT") @db.VarChar(30)
-  responsibleId  String?      @map("responsible_id") @db.Uuid
+  responsibleId  String?      @map("responsible_id") @db.Char(36)
   reviewDate     DateTime?    @map("review_date") @db.Date
-  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.DateTime(6)
   intervention   Intervention @relation(fields: [interventionId], references: [id])
   responsible    Worker?      @relation(fields: [responsibleId], references: [id])
 
@@ -213,33 +232,35 @@ model LessonLearned {
 }
 
 model ModelVersion {
-  id             String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  version        String                 @unique @db.VarChar(80)
-  algorithm      String                 @db.VarChar(120)
-  trainingPeriod Unsupported("tstzrange") @map("training_period")
-  metrics        Json
-  approvedById   String?                @map("approved_by") @db.Uuid
-  approvedAt     DateTime?              @map("approved_at") @db.Timestamptz(6)
-  active         Boolean                @default(false)
-  createdAt      DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
-  approvedBy     Worker?                @relation(fields: [approvedById], references: [id])
-  predictions    Prediction[]
+  id                String       @id @default(uuid()) @db.Char(36)
+  version           String       @unique @db.VarChar(80)
+  algorithm         String       @db.VarChar(120)
+  trainingStartedAt DateTime     @map("training_started_at") @db.DateTime(6)
+  trainingEndedAt   DateTime     @map("training_ended_at") @db.DateTime(6)
+  metrics           Json
+  approvedById      String?      @map("approved_by") @db.Char(36)
+  approvedAt        DateTime?    @map("approved_at") @db.DateTime(6)
+  active            Boolean      @default(false)
+  createdAt         DateTime     @default(now()) @map("created_at") @db.DateTime(6)
+  approvedBy        Worker?      @relation(fields: [approvedById], references: [id])
+  predictions       Prediction[]
 
   @@map("model_versions")
 }
 
 model Prediction {
-  id                String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  sectorId          String                   @map("sector_id") @db.Uuid
-  targetPeriod      Unsupported("daterange") @map("target_period")
-  probability       Decimal                  @db.Decimal(6, 5)
-  riskLevel         String                   @map("risk_level") @db.VarChar(20)
-  modelVersionId    String                   @map("model_version_id") @db.Uuid
-  dataQuality       Json                     @default(dbgenerated("'{}'::jsonb")) @map("data_quality")
-  associatedFactors Json                     @default(dbgenerated("'[]'::jsonb")) @map("associated_factors")
-  generatedAt       DateTime                 @default(now()) @map("generated_at") @db.Timestamptz(6)
-  sector            Sector                   @relation(fields: [sectorId], references: [id])
-  modelVersion      ModelVersion             @relation(fields: [modelVersionId], references: [id])
+  id                String       @id @default(uuid()) @db.Char(36)
+  sectorId          String       @map("sector_id") @db.Char(36)
+  targetStartedAt   DateTime     @map("target_started_at") @db.Date
+  targetEndedAt     DateTime     @map("target_ended_at") @db.Date
+  probability       Decimal      @db.Decimal(6, 5)
+  riskLevel         String       @map("risk_level") @db.VarChar(20)
+  modelVersionId    String       @map("model_version_id") @db.Char(36)
+  dataQuality       Json         @default("{}") @map("data_quality")
+  associatedFactors Json         @default("[]") @map("associated_factors")
+  generatedAt       DateTime     @default(now()) @map("generated_at") @db.DateTime(6)
+  sector            Sector       @relation(fields: [sectorId], references: [id])
+  modelVersion      ModelVersion @relation(fields: [modelVersionId], references: [id])
 
   @@map("predictions")
 }
@@ -248,10 +269,10 @@ model SystemFeature {
   featureKey          String      @id @map("feature_key") @db.VarChar(80)
   mode                FeatureMode @default(DISABLED)
   institutionApproved Boolean     @default(false) @map("institution_approved")
-  approvedById        String?     @map("approved_by") @db.Uuid
-  changedById         String?     @map("changed_by") @db.Uuid
-  changeReason        String?     @map("change_reason")
-  changedAt           DateTime    @default(now()) @map("changed_at") @db.Timestamptz(6)
+  approvedById        String?     @map("approved_by") @db.Char(36)
+  changedById         String?     @map("changed_by") @db.Char(36)
+  changeReason        String?     @map("change_reason") @db.Text
+  changedAt           DateTime    @default(now()) @map("changed_at") @db.DateTime(6)
   approvedBy          Worker?     @relation("FeatureApprovedBy", fields: [approvedById], references: [id])
   changedBy           Worker?     @relation("FeatureChangedBy", fields: [changedById], references: [id])
 
@@ -259,13 +280,13 @@ model SystemFeature {
 }
 
 model AuditEvent {
-  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  actorId    String?  @map("actor_id") @db.Uuid
+  id         String   @id @default(uuid()) @db.Char(36)
+  actorId    String?  @map("actor_id") @db.Char(36)
   eventType  String   @map("event_type") @db.VarChar(100)
   objectType String   @map("object_type") @db.VarChar(100)
-  objectId   String?  @map("object_id")
-  metadata   Json     @default(dbgenerated("'{}'::jsonb"))
-  occurredAt DateTime @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  objectId   String?  @map("object_id") @db.Text
+  metadata   Json     @default("{}")
+  occurredAt DateTime @default(now()) @map("occurred_at") @db.DateTime(6)
   actor      Worker?  @relation(fields: [actorId], references: [id])
 
   @@index([occurredAt])
@@ -273,17 +294,17 @@ model AuditEvent {
 }
 
 model AuthSession {
-  id            String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  id            String        @id @default(uuid()) @db.Char(36)
   tokenHash     String        @unique @map("token_hash") @db.Char(64)
   principalType PrincipalType @map("principal_type")
-  citizenId     String?       @map("citizen_id") @db.Uuid
-  workerId      String?       @map("worker_id") @db.Uuid
-  expiresAt     DateTime      @map("expires_at") @db.Timestamptz(6)
-  lastSeenAt    DateTime      @default(now()) @map("last_seen_at") @db.Timestamptz(6)
-  revokedAt     DateTime?     @map("revoked_at") @db.Timestamptz(6)
-  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
-  citizen       Citizen?      @relation(fields: [citizenId], references: [id], onDelete: Cascade)
-  worker        Worker?       @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  citizenId     String?       @map("citizen_id") @db.Char(36)
+  workerId      String?       @map("worker_id") @db.Char(36)
+  expiresAt     DateTime      @map("expires_at") @db.DateTime(6)
+  lastSeenAt    DateTime      @default(now()) @map("last_seen_at") @db.DateTime(6)
+  revokedAt     DateTime?     @map("revoked_at") @db.DateTime(6)
+  createdAt     DateTime      @default(now()) @map("created_at") @db.DateTime(6)
+  citizen       Citizen?      @relation(fields: [citizenId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  worker        Worker?       @relation(fields: [workerId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@index([expiresAt])
   @@index([citizenId, revokedAt])
@@ -292,12 +313,12 @@ model AuthSession {
 }
 
 model AuthAttempt {
-  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  id             String    @id @default(uuid()) @db.Char(36)
   scope          AuthScope
   identifierHash String    @map("identifier_hash") @db.Char(64)
   ipHash         String    @map("ip_hash") @db.Char(64)
   successful     Boolean
-  attemptedAt    DateTime  @default(now()) @map("attempted_at") @db.Timestamptz(6)
+  attemptedAt    DateTime  @default(now()) @map("attempted_at") @db.DateTime(6)
 
   @@index([scope, identifierHash, attemptedAt])
   @@index([ipHash, attemptedAt])

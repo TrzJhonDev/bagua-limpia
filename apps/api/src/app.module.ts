@@ -4,6 +4,7 @@ import { validateEnvironment } from "./config/environment";
 import { AuthModule } from "./auth/auth.module";
 import { FeatureFlagsModule } from "./feature-flags/feature-flags.module";
 import { HealthModule } from "./health/health.module";
+import { IncidentsModule } from "./incidents/incidents.module";
 import { PrismaModule } from "./prisma/prisma.module";
 
 @Module({
@@ -17,6 +18,7 @@ import { PrismaModule } from "./prisma/prisma.module";
     AuthModule,
     HealthModule,
     FeatureFlagsModule,
+    IncidentsModule,
   ],
 })
 export class AppModule {}

@@ -23,6 +23,13 @@ export class AuthCryptoService {
     return createHmac("sha256", this.hmacSecret).update(value).digest("hex");
   }
 
+  protectIdempotencyKey(value: string) {
+    return createHmac("sha256", this.hmacSecret)
+      .update("incident-idempotency-key:")
+      .update(value)
+      .digest("hex");
+  }
+
   hashToken(token: string) {
     return createHash("sha256").update(token).digest("hex");
   }

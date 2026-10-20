@@ -1,0 +1,35 @@
+import "reflect-metadata";
+import { plainToInstance } from "class-transformer";
+import { validate } from "class-validator";
+import { CreateIncidentDto } from "./create-incident.dto";
+
+const validInput = {
+  categoryId: "b11c2d34-5678-4abc-9123-456789abcdef",
+  description: "Residuos acumulados junto al contenedor municipal.",
+  addressReference: "Frente al mercado",
+  location: { latitude: -5.637, longitude: -78.531 },
+};
+
+describe("CreateIncidentDto", () => {
+  it("acepta un registro con coordenadas dentro de rango", async () => {
+    const errors = await validate(plainToInstance(CreateIncidentDto, validInput));
+    expect(errors).toHaveLength(0);
+  });
+
+  it("rechaza descripciones cortas y coordenadas fuera de rango", async () => {
+    const errors = await validate(plainToInstance(CreateIncidentDto, {
+      ...validInput,
+      description: "corto",
+      location: { latitude: 91, longitude: -181 },
+    }));
+    expect(errors).not.toHaveLength(0);
+  });
+
+  it("rechaza referencias que superan el límite de la migración", async () => {
+    const errors = await validate(plainToInstance(CreateIncidentDto, {
+      ...validInput,
+      addressReference: "x".repeat(301),
+    }));
+    expect(errors).not.toHaveLength(0);
+  });
+});

@@ -17,5 +17,5 @@ export function LogoutButton({ destination, className = "side-link logout-link",
     }
   }
 
-  return <button className={className} type="button" onClick={logout} disabled={pending}><LogOut /> {pending ? "Cerrando…" : label}</button>;
+  return <button className={className} type="button" onClick={logout} disabled={pending} aria-busy={pending}><LogOut aria-hidden="true" /> {pending ? "Cerrando…" : label}</button>;
 }

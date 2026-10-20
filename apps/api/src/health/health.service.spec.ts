@@ -21,7 +21,7 @@ describe("HealthService", () => {
     expect(called).toBe(false);
   });
 
-  it("comprueba PostgreSQL cuando está habilitado", async () => {
+  it("comprueba MySQL cuando está habilitado", async () => {
     let called = false;
     const ping = async () => { called = true; };
     const result = await createService(true, ping).check();
@@ -30,7 +30,7 @@ describe("HealthService", () => {
     expect(called).toBe(true);
   });
 
-  it("responde de forma controlada cuando PostgreSQL no está disponible", async () => {
+  it("responde de forma controlada cuando MySQL no está disponible", async () => {
     const ping = async () => { throw new Error("connection refused"); };
 
     await expect(createService(true, ping).check()).rejects.toBeInstanceOf(ServiceUnavailableException);

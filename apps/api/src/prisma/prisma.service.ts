@@ -1,6 +1,6 @@
 import { Injectable, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { PrismaNeon } from "@prisma/adapter-neon";
+import { PrismaMariaDb } from "@prisma/adapter-mariadb";
 import { PrismaClient } from "../generated/prisma/client";
 
 @Injectable()
@@ -13,7 +13,7 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
     if (!this.enabled) return;
 
     const connectionString = this.config.getOrThrow<string>("DATABASE_URL");
-    const adapter = new PrismaNeon({ connectionString });
+    const adapter = new PrismaMariaDb(connectionString);
     this.client = new PrismaClient({ adapter });
     await this.client.$connect();
   }

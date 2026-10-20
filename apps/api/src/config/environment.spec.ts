@@ -7,7 +7,8 @@ describe("validateEnvironment", () => {
     const result = validateEnvironment(authEnvironment);
 
     expect(result.DATABASE_ENABLED).toBe("false");
-    expect(result.DIRECT_URL).toContain("neon.tech");
+    expect(result.DIRECT_URL).toContain("localhost:3306/bagua_limpia_dev");
+    expect(result.INCIDENT_CREATION_ENABLED).toBe("false");
     expect(result.PREDICTION_MODE).toBe("disabled");
     expect(result.PREDICTION_SYSTEM_ENABLED).toBe("false");
   });
@@ -16,10 +17,10 @@ describe("validateEnvironment", () => {
     const result = validateEnvironment({
       DATABASE_ENABLED: "false",
       ...authEnvironment,
-      DATABASE_URL: "postgresql://neondb_owner:change_me@ep-example-pooler.us-east-2.aws.neon.tech/neondb",
+      DATABASE_URL: "mysql://bagua_limpia_dev:change_me@localhost:3306/bagua_limpia_dev",
     });
 
-    expect(result.DATABASE_URL).toContain("neondb");
+    expect(result.DATABASE_URL).toContain("bagua_limpia_dev");
   });
 
   it("rechaza habilitar la base con la contraseña de ejemplo", () => {
@@ -27,8 +28,8 @@ describe("validateEnvironment", () => {
       validateEnvironment({
         DATABASE_ENABLED: "true",
         ...authEnvironment,
-        DATABASE_URL: "postgresql://neondb_owner:change_me@ep-example-pooler.us-east-2.aws.neon.tech/neondb",
-        DIRECT_URL: "postgresql://neondb_owner:change_me@ep-example.us-east-2.aws.neon.tech/neondb",
+        DATABASE_URL: "mysql://bagua_limpia_dev:change_me@localhost:3306/bagua_limpia_dev",
+        DIRECT_URL: "mysql://bagua_limpia_dev:change_me@localhost:3306/bagua_limpia_dev",
       }),
     ).toThrow("credenciales reales");
   });
@@ -38,13 +39,13 @@ describe("validateEnvironment", () => {
     expect(() => validateEnvironment({ ...authEnvironment, PREDICTION_MODE: "automatic" })).toThrow("PREDICTION_MODE");
   });
 
-  it("rechaza un proveedor distinto de Neon cuando la persistencia está habilitada", () => {
+  it("rechaza un protocolo distinto de MySQL", () => {
     expect(() => validateEnvironment({
       DATABASE_ENABLED: "true",
       ...authEnvironment,
       DATABASE_URL: "postgresql://user:secret@db.example.com/app",
       DIRECT_URL: "postgresql://user:secret@db.example.com/app",
-    })).toThrow("endpoint de Neon");
+    })).toThrow("mysql:");
   });
 
   it("exige un secreto HMAC robusto", () => {
