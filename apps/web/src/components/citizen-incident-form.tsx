@@ -3,14 +3,12 @@
 import { Camera, MapPinned, Trash2 } from "lucide-react";
 import { FormEvent, useEffect, useRef, useState } from "react";
 
-const incidentCategories = [
-  "Acumulación de residuos",
-  "Contenedor lleno",
-  "Residuos en la vía pública",
-  "Otro problema de limpieza"
-] as const;
-
 const permittedPhotoTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
+
+type IncidentCategory = {
+  id: string;
+  name: string;
+};
 
 type FormErrors = {
   category?: string;
@@ -24,6 +22,9 @@ type LocalPhoto = {
 };
 
 export function CitizenIncidentForm() {
+  const [categories, setCategories] = useState<IncidentCategory[]>([]);
+  const [categoriesLoading, setCategoriesLoading] = useState(true);
+  const [categoriesError, setCategoriesError] = useState("");
   const [category, setCategory] = useState("");
   const [description, setDescription] = useState("");
   const [reference, setReference] = useState("");
@@ -35,6 +36,35 @@ export function CitizenIncidentForm() {
   const descriptionInput = useRef<HTMLTextAreaElement>(null);
   const photoInput = useRef<HTMLInputElement>(null);
   const previewUrls = useRef(new Set<string>());
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadCategories() {
+      try {
+        const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api";
+        const response = await fetch(`${apiUrl}/citizen/incidents/categories`, {
+          credentials: "include",
+          signal: controller.signal,
+        });
+        const body = await response.json().catch(() => ({})) as {
+          categories?: IncidentCategory[];
+          message?: string;
+        };
+        if (!response.ok) throw new Error(body.message ?? "No fue posible cargar las categorías.");
+        setCategories(body.categories ?? []);
+      } catch (cause) {
+        if (!controller.signal.aborted) {
+          setCategoriesError(cause instanceof Error ? cause.message : "No fue posible cargar las categorías.");
+        }
+      } finally {
+        if (!controller.signal.aborted) setCategoriesLoading(false);
+      }
+    }
+
+    void loadCategories();
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => () => {
     previewUrls.current.forEach((url) => URL.revokeObjectURL(url));
@@ -127,12 +157,14 @@ export function CitizenIncidentForm() {
             clearFieldError("category");
           }}
           aria-invalid={Boolean(errors.category)}
-          aria-describedby={errors.category ? "incident-category-error" : undefined}
+          aria-describedby={errors.category ? "incident-category-error" : categoriesError ? "incident-categories-error" : undefined}
+          disabled={categoriesLoading || Boolean(categoriesError)}
         >
-          <option value="" disabled>Selecciona una categoría</option>
-          {incidentCategories.map((item) => <option value={item} key={item}>{item}</option>)}
+          <option value="" disabled>{categoriesLoading ? "Cargando categorías…" : "Selecciona una categoría"}</option>
+          {categories.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
         </select>
       </label>
+      {categoriesError ? <span id="incident-categories-error" className="field-error" role="alert">{categoriesError}</span> : null}
       {errors.category ? <span id="incident-category-error" className="field-error" role="alert">{errors.category}</span> : null}
 
       <label htmlFor="incident-description">

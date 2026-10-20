@@ -1,4 +1,5 @@
-import { Injectable, UnauthorizedException } from "@nestjs/common";
+import { Injectable, ServiceUnavailableException, UnauthorizedException } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 import { AuthScope, type UserRole } from "../generated/prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { AuthCryptoService } from "./auth-crypto.service";
@@ -13,9 +14,16 @@ export class AuthService {
     private readonly crypto: AuthCryptoService,
     private readonly rateLimit: AuthRateLimitService,
     private readonly sessions: SessionService,
+    private readonly config: ConfigService,
   ) {}
 
   async citizenLogin(dni: string, remoteAddress: string) {
+    if (this.config.get<string>("NODE_ENV") === "production") {
+      throw new ServiceUnavailableException(
+        "El acceso ciudadano por DNI está disponible únicamente en el entorno local de desarrollo.",
+      );
+    }
+
     const identifierHash = this.crypto.protectIdentifier(dni);
     const ipHash = this.crypto.protectIdentifier(remoteAddress);
     await this.rateLimit.check(AuthScope.CITIZEN, identifierHash, ipHash);

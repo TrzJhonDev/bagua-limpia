@@ -32,12 +32,12 @@ export default function HomePage() {
             <h2 id="citizen-access-title">Ingresa con tu DNI</h2>
             <p>Usaremos tus 8 dígitos para iniciar el recorrido ciudadano.</p>
             <CitizenAccessForm />
-            <p className="privacy-note"><ShieldCheck size={16} /> No mostramos tu DNI en enlaces ni lo guardamos en este dispositivo.</p>
+            <p className="privacy-note"><ShieldCheck size={16} /> Este acceso local no verifica tu identidad con un proveedor externo ni guarda tu DNI en este dispositivo.</p>
           </section>
         </div>
       </section>
       <section className="benefits shell" aria-labelledby="como-funciona">
-        <div className="section-heading"><p className="kicker">Servicio ciudadano</p><h2 id="como-funciona">Un flujo simple y transparente</h2><p>Identifícate, registra la incidencia y consulta el resultado con el código de seguimiento.</p></div>
+        <div className="section-heading"><p className="kicker">Servicio ciudadano</p><h2 id="como-funciona">Un flujo simple y transparente</h2><p>Accede al portal local, prepara la información y revisa las funciones disponibles.</p></div>
         <div className="card-grid">
           {benefits.map(({ icon: Icon, title, text }, index) => <article className="info-card" key={title}><span className="step-number">0{index + 1}</span><span className="icon-wrap"><Icon aria-hidden="true" /></span><h3>{title}</h3><p>{text}</p></article>)}
         </div>
