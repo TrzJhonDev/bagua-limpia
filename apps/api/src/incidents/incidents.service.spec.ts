@@ -29,8 +29,10 @@ function resolvedMock<T>(value: T): AsyncMock<T> {
 function createSubject(options?: { enabled?: boolean }) {
   const transactionCalls: unknown[][] = [];
   const categoryFindMany = resolvedMock([{ id: categoryId, name: "Contenedor lleno" }]);
+  const incidentFindMany = resolvedMock([]);
   const db = {
     category: { findMany: categoryFindMany },
+    incident: { findMany: incidentFindMany },
     $transaction: async (...args: unknown[]) => {
       transactionCalls.push(args);
       throw new Error("La transacción no debe iniciarse mientras la creación esté bloqueada.");
@@ -41,6 +43,7 @@ function createSubject(options?: { enabled?: boolean }) {
   return {
     service: new IncidentsService(prisma),
     categoryFindMany,
+    incidentFindMany,
     transactionCalls,
   };
 }
@@ -57,6 +60,62 @@ function expectCreationBlocked(service: IncidentsService) {
 }
 
 describe("IncidentsService", () => {
+  it("consulta solo los reportes del ciudadano autenticado y omite datos privados", async () => {
+    const createdAt = new Date("2026-10-20T15:30:00.000Z");
+    const updatedAt = new Date("2026-10-21T10:15:00.000Z");
+    const incidentFindMany = resolvedMock([
+      {
+        publicCode: "BL-2026-000001",
+        status: IncidentStatus.IN_PROGRESS,
+        createdAt,
+        updatedAt,
+        category: { name: "Contenedor lleno" },
+      },
+    ]);
+    const db = { incident: { findMany: incidentFindMany } };
+    const service = new IncidentsService({ enabled: true, db } as unknown as PrismaService);
+
+    await expect(service.listCitizenIncidents(citizenId)).resolves.toEqual({
+      reports: [
+        {
+          code: "BL-2026-000001",
+          category: "Contenedor lleno",
+          status: IncidentStatus.IN_PROGRESS,
+          createdAt: "2026-10-20T15:30:00.000Z",
+          updatedAt: "2026-10-21T10:15:00.000Z",
+        },
+      ],
+    });
+    expect(incidentFindMany.calls).toEqual([[
+      {
+        where: { citizenId },
+        select: {
+          publicCode: true,
+          status: true,
+          createdAt: true,
+          updatedAt: true,
+          category: { select: { name: true } },
+        },
+        orderBy: { createdAt: "desc" },
+      },
+    ]]);
+  });
+
+  it("devuelve una lista vacía válida cuando el ciudadano no tiene reportes", async () => {
+    const { service } = createSubject();
+
+    await expect(service.listCitizenIncidents(citizenId)).resolves.toEqual({ reports: [] });
+  });
+
+  it("no presenta un error de persistencia como una lista vacía", async () => {
+    const db = {
+      incident: { findMany: async () => { throw new Error("connection refused"); } },
+    };
+    const service = new IncidentsService({ enabled: true, db } as unknown as PrismaService);
+
+    await expect(service.listCitizenIncidents(citizenId)).rejects.toBeInstanceOf(ServiceUnavailableException);
+  });
+
   it("devuelve solamente las categorías activas", async () => {
     const { service, categoryFindMany } = createSubject();
 

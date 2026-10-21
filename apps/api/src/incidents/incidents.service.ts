@@ -15,6 +15,35 @@ import type { CreateCategoryDto, UpdateCategoryDto } from "./dto/manage-category
 export class IncidentsService {
   constructor(private readonly prisma: PrismaService) {}
 
+  async listCitizenIncidents(citizenId: string) {
+    this.requirePersistence();
+    try {
+      const reports = await this.prisma.db.incident.findMany({
+        where: { citizenId },
+        select: {
+          publicCode: true,
+          status: true,
+          createdAt: true,
+          updatedAt: true,
+          category: { select: { name: true } },
+        },
+        orderBy: { createdAt: "desc" },
+      });
+
+      return {
+        reports: reports.map((report) => ({
+          code: report.publicCode,
+          category: report.category.name,
+          status: report.status,
+          createdAt: report.createdAt.toISOString(),
+          updatedAt: report.updatedAt.toISOString(),
+        })),
+      };
+    } catch (error) {
+      this.rethrowCitizenReportsUnavailable(error);
+    }
+  }
+
   async listActiveCategories() {
     this.requirePersistence();
     try {
@@ -211,6 +240,11 @@ export class IncidentsService {
   private rethrowOrReportUnavailable(error: unknown): never {
     if (error instanceof HttpException) throw error;
     throw new ServiceUnavailableException("El registro de incidencias no está disponible temporalmente.");
+  }
+
+  private rethrowCitizenReportsUnavailable(error: unknown): never {
+    if (error instanceof HttpException) throw error;
+    throw new ServiceUnavailableException("No fue posible consultar tus reportes temporalmente.");
   }
 
   private rethrowCategoryError(error: unknown): never {

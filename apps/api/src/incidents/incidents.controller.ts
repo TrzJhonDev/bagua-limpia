@@ -11,6 +11,14 @@ import { IncidentsService } from "./incidents.service";
 export class IncidentsController {
   constructor(private readonly incidents: IncidentsService) {}
 
+  @Get()
+  listOwn(@Req() request: AuthenticatedRequest) {
+    if (request.auth.kind !== "citizen") {
+      throw new UnauthorizedException("Se requiere una sesión ciudadana válida.");
+    }
+    return this.incidents.listCitizenIncidents(request.auth.id);
+  }
+
   @Get("categories")
   listActiveCategories() {
     return this.incidents.listActiveCategories();
