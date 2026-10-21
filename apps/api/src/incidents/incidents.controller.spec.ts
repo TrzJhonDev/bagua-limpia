@@ -26,6 +26,24 @@ describe("IncidentsController", () => {
     expect(calls).toEqual(["citizen-from-session"]);
   });
 
+  it("consulta el detalle usando el código de ruta y el ciudadano de la sesión", async () => {
+    const calls: string[][] = [];
+    const incidents = {
+      getCitizenIncident: async (citizenId: string, code: string) => {
+        calls.push([citizenId, code]);
+        return { report: { code } };
+      },
+    } as unknown as IncidentsService;
+    const request = {
+      auth: { kind: "citizen", id: "citizen-from-session", identityVerified: false },
+    } as AuthenticatedRequest;
+
+    await expect(new IncidentsController(incidents).getOwn("BL-2026-000001", request)).resolves.toEqual({
+      report: { code: "BL-2026-000001" },
+    });
+    expect(calls).toEqual([["citizen-from-session", "BL-2026-000001"]]);
+  });
+
   it("no delega la consulta si el principal no es ciudadano", () => {
     const incidents = {
       listCitizenIncidents: () => {
@@ -37,5 +55,6 @@ describe("IncidentsController", () => {
     } as AuthenticatedRequest;
 
     expect(() => new IncidentsController(incidents).listOwn(request)).toThrow(UnauthorizedException);
+    expect(() => new IncidentsController(incidents).getOwn("BL-2026-000001", request)).toThrow(UnauthorizedException);
   });
 });

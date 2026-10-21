@@ -1,4 +1,4 @@
-import { ServiceUnavailableException } from "@nestjs/common";
+import { NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { IncidentStatus } from "../generated/prisma/client";
 import type { PrismaService } from "../prisma/prisma.service";
 import type { CreateIncidentDto } from "./dto/create-incident.dto";
@@ -114,6 +114,92 @@ describe("IncidentsService", () => {
     const service = new IncidentsService({ enabled: true, db } as unknown as PrismaService);
 
     await expect(service.listCitizenIncidents(citizenId)).rejects.toBeInstanceOf(ServiceUnavailableException);
+  });
+
+  it("devuelve el detalle propio con descripción e historial público real", async () => {
+    const createdAt = new Date("2026-10-20T15:30:00.000Z");
+    const updatedAt = new Date("2026-10-21T10:15:00.000Z");
+    const changedAt = new Date("2026-10-21T09:00:00.000Z");
+    const incidentFindFirst = resolvedMock({
+      publicCode: "BL-2026-000001",
+      description: "Residuos acumulados junto al contenedor municipal.",
+      status: IncidentStatus.IN_PROGRESS,
+      createdAt,
+      updatedAt,
+      category: { name: "Contenedor lleno" },
+      history: [{
+        previousStatus: IncidentStatus.VERIFIED,
+        newStatus: IncidentStatus.IN_PROGRESS,
+        observation: "La atención municipal está en curso.",
+        changedAt,
+      }],
+    });
+    const service = new IncidentsService({
+      enabled: true,
+      db: { incident: { findFirst: incidentFindFirst } },
+    } as unknown as PrismaService);
+
+    await expect(service.getCitizenIncident(citizenId, "BL-2026-000001")).resolves.toEqual({
+      report: {
+        code: "BL-2026-000001",
+        category: "Contenedor lleno",
+        description: "Residuos acumulados junto al contenedor municipal.",
+        status: IncidentStatus.IN_PROGRESS,
+        createdAt: "2026-10-20T15:30:00.000Z",
+        updatedAt: "2026-10-21T10:15:00.000Z",
+        history: [{
+          previousStatus: IncidentStatus.VERIFIED,
+          status: IncidentStatus.IN_PROGRESS,
+          observation: "La atención municipal está en curso.",
+          changedAt: "2026-10-21T09:00:00.000Z",
+        }],
+      },
+    });
+    expect(incidentFindFirst.calls).toEqual([[
+      {
+        where: { citizenId, publicCode: "BL-2026-000001" },
+        select: {
+          publicCode: true,
+          description: true,
+          status: true,
+          createdAt: true,
+          updatedAt: true,
+          category: { select: { name: true } },
+          history: {
+            where: { isPublic: true },
+            select: {
+              previousStatus: true,
+              newStatus: true,
+              observation: true,
+              changedAt: true,
+            },
+            orderBy: { changedAt: "asc" },
+          },
+        },
+      },
+    ]]);
+  });
+
+  it("responde igual para un reporte inexistente o ajeno sin filtrar su existencia", async () => {
+    const incidentFindFirst = resolvedMock(null);
+    const service = new IncidentsService({
+      enabled: true,
+      db: { incident: { findFirst: incidentFindFirst } },
+    } as unknown as PrismaService);
+
+    await expect(service.getCitizenIncident(citizenId, "BL-2026-AJENO")).rejects.toBeInstanceOf(NotFoundException);
+    expect(incidentFindFirst.calls[0]).toEqual([
+      expect.objectContaining({ where: { citizenId, publicCode: "BL-2026-AJENO" } }),
+    ]);
+  });
+
+  it("distingue un fallo de conexión de un reporte no encontrado", async () => {
+    const service = new IncidentsService({
+      enabled: true,
+      db: { incident: { findFirst: async () => { throw new Error("connection refused"); } } },
+    } as unknown as PrismaService);
+
+    await expect(service.getCitizenIncident(citizenId, "BL-2026-000001")).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 
   it("devuelve solamente las categorías activas", async () => {

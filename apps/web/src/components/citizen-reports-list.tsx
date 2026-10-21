@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, ClipboardList, RefreshCw } from "lucide-react";
+import { AlertCircle, ArrowRight, ClipboardList, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -135,6 +135,9 @@ export function CitizenReportsList() {
               <div><dt>Registrado</dt><dd>{formatDate(report.createdAt)}</dd></div>
               <div><dt>Última actualización</dt><dd>{formatDate(report.updatedAt)}</dd></div>
             </dl>
+            <Link className="citizen-report-detail-link" href={`/ciudadano/reportes/${encodeURIComponent(report.code)}`}>
+              Ver detalle y seguimiento <ArrowRight size={17} aria-hidden="true" />
+            </Link>
           </li>
         ))}
       </ul>

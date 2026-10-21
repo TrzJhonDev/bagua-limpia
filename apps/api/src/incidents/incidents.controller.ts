@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Headers, Post, Req, UnauthorizedException, UseGuards } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Get, Headers, Param, Post, Req, UnauthorizedException, UseGuards } from "@nestjs/common";
 import { isUUID } from "class-validator";
 import { CitizenSessionGuard } from "../auth/guards/citizen-session.guard";
 import type { AuthenticatedRequest } from "../auth/types/auth.types";
@@ -22,6 +22,14 @@ export class IncidentsController {
   @Get("categories")
   listActiveCategories() {
     return this.incidents.listActiveCategories();
+  }
+
+  @Get(":code")
+  getOwn(@Param("code") code: string, @Req() request: AuthenticatedRequest) {
+    if (request.auth.kind !== "citizen") {
+      throw new UnauthorizedException("Se requiere una sesión ciudadana válida.");
+    }
+    return this.incidents.getCitizenIncident(request.auth.id, code);
   }
 
   @Post()

@@ -44,6 +44,56 @@ export class IncidentsService {
     }
   }
 
+  async getCitizenIncident(citizenId: string, publicCode: string) {
+    this.requirePersistence();
+    try {
+      const report = await this.prisma.db.incident.findFirst({
+        where: { citizenId, publicCode },
+        select: {
+          publicCode: true,
+          description: true,
+          status: true,
+          createdAt: true,
+          updatedAt: true,
+          category: { select: { name: true } },
+          history: {
+            where: { isPublic: true },
+            select: {
+              previousStatus: true,
+              newStatus: true,
+              observation: true,
+              changedAt: true,
+            },
+            orderBy: { changedAt: "asc" },
+          },
+        },
+      });
+
+      if (!report) {
+        throw new NotFoundException("El reporte no existe o no está disponible para esta cuenta.");
+      }
+
+      return {
+        report: {
+          code: report.publicCode,
+          category: report.category.name,
+          description: report.description,
+          status: report.status,
+          createdAt: report.createdAt.toISOString(),
+          updatedAt: report.updatedAt.toISOString(),
+          history: report.history.map((event) => ({
+            previousStatus: event.previousStatus,
+            status: event.newStatus,
+            observation: event.observation,
+            changedAt: event.changedAt.toISOString(),
+          })),
+        },
+      };
+    } catch (error) {
+      this.rethrowCitizenReportsUnavailable(error);
+    }
+  }
+
   async listActiveCategories() {
     this.requirePersistence();
     try {
