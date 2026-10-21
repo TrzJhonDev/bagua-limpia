@@ -1,4 +1,5 @@
 import { ServiceUnavailableException } from "@nestjs/common";
+import { IncidentStatus } from "../generated/prisma/client";
 import type { PrismaService } from "../prisma/prisma.service";
 import type { CreateIncidentDto } from "./dto/create-incident.dto";
 import { IncidentsService } from "./incidents.service";
@@ -101,5 +102,75 @@ describe("IncidentsService", () => {
     expectCreationBlocked(service);
     expect(transactionCalls).toHaveLength(0);
     expect(categoryFindMany.calls).toHaveLength(0);
+  });
+
+  it("construye el resumen administrativo con datos reales y sin datos personales", async () => {
+    const createdAt = new Date("2026-10-20T15:30:00.000Z");
+    const db = {
+      incident: {
+        count: resolvedMock(2),
+        groupBy: resolvedMock([
+          { status: IncidentStatus.REPORTED, _count: { _all: 1 } },
+          { status: IncidentStatus.RESOLVED, _count: { _all: 1 } },
+        ]),
+        findMany: resolvedMock([
+          {
+            id: "incident-id",
+            publicCode: "BL-2026-000001",
+            status: IncidentStatus.REPORTED,
+            createdAt,
+            category: { name: "Contenedor lleno" },
+            sector: { name: "Centro" },
+          },
+        ]),
+      },
+      category: {
+        findMany: resolvedMock([
+          { id: categoryId, name: "Contenedor lleno", _count: { incidents: 2 } },
+          { id: "empty-category", name: "Sin incidencias", _count: { incidents: 0 } },
+        ]),
+      },
+    };
+    const service = new IncidentsService({ enabled: true, db } as unknown as PrismaService);
+
+    await expect(service.getAdminDashboardSummary()).resolves.toEqual({
+      total: 2,
+      byStatus: [
+        { status: IncidentStatus.REPORTED, count: 1 },
+        { status: IncidentStatus.VERIFIED, count: 0 },
+        { status: IncidentStatus.IN_PROGRESS, count: 0 },
+        { status: IncidentStatus.RESOLVED, count: 1 },
+        { status: IncidentStatus.REJECTED, count: 0 },
+        { status: IncidentStatus.REOPENED, count: 0 },
+      ],
+      recent: [
+        {
+          id: "incident-id",
+          code: "BL-2026-000001",
+          createdAt: "2026-10-20T15:30:00.000Z",
+          status: IncidentStatus.REPORTED,
+          category: "Contenedor lleno",
+          sector: "Centro",
+        },
+      ],
+      categories: [{ id: categoryId, name: "Contenedor lleno", count: 2 }],
+    });
+  });
+
+  it("devuelve contadores en cero cuando todavía no existen incidencias", async () => {
+    const db = {
+      incident: {
+        count: resolvedMock(0),
+        groupBy: resolvedMock([]),
+        findMany: resolvedMock([]),
+      },
+      category: { findMany: resolvedMock([]) },
+    };
+    const service = new IncidentsService({ enabled: true, db } as unknown as PrismaService);
+
+    const result = await service.getAdminDashboardSummary();
+    expect(result).toMatchObject({ total: 0, recent: [], categories: [] });
+    expect(result.byStatus).toHaveLength(6);
+    expect(result.byStatus.every(({ count }) => count === 0)).toBe(true);
   });
 });

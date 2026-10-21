@@ -1,141 +1,115 @@
 "use client";
 
 import {
+  AlertCircle,
   AlertTriangle,
+  BadgeCheck,
   CheckCircle2,
   Clock3,
   ListFilter,
+  RotateCcw,
   Search,
-  X
+  X,
+  XCircle
 } from "lucide-react";
 import { useMemo, useState } from "react";
 
-type IncidentStatus = "reported" | "in_progress" | "resolved";
+type IncidentStatus =
+  | "REPORTED"
+  | "VERIFIED"
+  | "IN_PROGRESS"
+  | "RESOLVED"
+  | "REJECTED"
+  | "REOPENED";
 
 type Incident = {
   id: string;
   code: string;
-  reportedAt: string;
-  dateLabel: string;
+  createdAt: string;
   category: string;
-  location: string;
+  sector: string | null;
   status: IncidentStatus;
 };
 
-const syntheticIncidents: Incident[] = [
-  {
-    id: "demo-1",
-    code: "BL-2026-000128",
-    reportedAt: "2026-10-14",
-    dateLabel: "14 oct, 09:42",
-    category: "Acumulación de residuos",
-    location: "Sector Centro · referencia sintética",
-    status: "reported"
-  },
-  {
-    id: "demo-2",
-    code: "BL-2026-000127",
-    reportedAt: "2026-10-14",
-    dateLabel: "14 oct, 08:16",
-    category: "Contenedor lleno",
-    location: "Zona Mercado · referencia sintética",
-    status: "in_progress"
-  },
-  {
-    id: "demo-3",
-    code: "BL-2026-000126",
-    reportedAt: "2026-10-13",
-    dateLabel: "13 oct, 16:30",
-    category: "Residuos en la vía pública",
-    location: "Sector Norte · referencia sintética",
-    status: "resolved"
-  },
-  {
-    id: "demo-4",
-    code: "BL-2026-000125",
-    reportedAt: "2026-10-13",
-    dateLabel: "13 oct, 11:05",
-    category: "Acumulación de residuos",
-    location: "Sector Sur · referencia sintética",
-    status: "in_progress"
-  },
-  {
-    id: "demo-5",
-    code: "BL-2026-000124",
-    reportedAt: "2026-10-12",
-    dateLabel: "12 oct, 15:21",
-    category: "Contenedor lleno",
-    location: "Sector Este · referencia sintética",
-    status: "reported"
-  },
-  {
-    id: "demo-6",
-    code: "BL-2026-000123",
-    reportedAt: "2026-10-11",
-    dateLabel: "11 oct, 10:48",
-    category: "Residuos en la vía pública",
-    location: "Sector Oeste · referencia sintética",
-    status: "resolved"
-  }
-];
-
-const statusLabels: Record<IncidentStatus, string> = {
-  reported: "Reportada",
-  in_progress: "En proceso",
-  resolved: "Resuelta"
+export type AdminDashboardSummary = {
+  total: number;
+  byStatus: { status: IncidentStatus; count: number }[];
+  recent: Incident[];
+  categories: { id: string; name: string; count: number }[];
 };
 
-const categories = Array.from(new Set(syntheticIncidents.map((incident) => incident.category)));
+const statusLabels: Record<IncidentStatus, string> = {
+  REPORTED: "Reportada",
+  VERIFIED: "Verificada",
+  IN_PROGRESS: "En proceso",
+  RESOLVED: "Resuelta",
+  REJECTED: "Rechazada",
+  REOPENED: "Reabierta"
+};
+
+const statusMetrics = [
+  { status: "REPORTED", icon: AlertTriangle, tone: "amber" },
+  { status: "VERIFIED", icon: BadgeCheck, tone: "blue" },
+  { status: "IN_PROGRESS", icon: Clock3, tone: "violet" },
+  { status: "RESOLVED", icon: CheckCircle2, tone: "green" },
+  { status: "REJECTED", icon: XCircle, tone: "red" },
+  { status: "REOPENED", icon: RotateCcw, tone: "amber" }
+] as const;
+
+const dateFormatter = new Intl.DateTimeFormat("es-PE", {
+  day: "2-digit",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "America/Lima"
+});
 
 function StatusBadge({ status }: { status: IncidentStatus }) {
-  return <span className={`status-badge status-${status}`}>{statusLabels[status]}</span>;
+  return <span className={`status-badge status-${status.toLowerCase()}`}>{statusLabels[status]}</span>;
 }
 
-export function AdminIncidentsDashboard() {
+export function AdminIncidentsDashboard({
+  summary,
+  error
+}: {
+  summary: AdminDashboardSummary | null;
+  error?: string;
+}) {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<IncidentStatus | "all">("all");
   const [category, setCategory] = useState("all");
   const [dateFrom, setDateFrom] = useState("");
+  const incidents = summary?.recent ?? [];
+  const categories = Array.from(new Set(incidents.map((incident) => incident.category)));
 
   const filteredIncidents = useMemo(() => {
     const normalizedSearch = search.trim().toLocaleLowerCase("es");
 
-    return syntheticIncidents.filter((incident) => {
+    return incidents.filter((incident) => {
       const matchesSearch =
         !normalizedSearch ||
-        [incident.code, incident.category, incident.location]
+        [incident.code, incident.category, incident.sector ?? "Sector no asignado"]
           .join(" ")
           .toLocaleLowerCase("es")
           .includes(normalizedSearch);
       const matchesStatus = status === "all" || incident.status === status;
       const matchesCategory = category === "all" || incident.category === category;
-      const matchesDate = !dateFrom || incident.reportedAt >= dateFrom;
+      const matchesDate = !dateFrom || incident.createdAt.slice(0, 10) >= dateFrom;
 
       return matchesSearch && matchesStatus && matchesCategory && matchesDate;
     });
-  }, [category, dateFrom, search, status]);
+  }, [category, dateFrom, incidents, search, status]);
 
-  const metrics = [
-    { label: "Incidencias", value: syntheticIncidents.length, icon: ListFilter, tone: "neutral" },
-    {
-      label: "Reportadas",
-      value: syntheticIncidents.filter((incident) => incident.status === "reported").length,
-      icon: AlertTriangle,
-      tone: "amber"
-    },
-    {
-      label: "En proceso",
-      value: syntheticIncidents.filter((incident) => incident.status === "in_progress").length,
-      icon: Clock3,
-      tone: "violet"
-    },
-    {
-      label: "Resueltas",
-      value: syntheticIncidents.filter((incident) => incident.status === "resolved").length,
-      icon: CheckCircle2,
-      tone: "green"
-    }
-  ] as const;
+  const counts = new Map(summary?.byStatus.map((item) => [item.status, item.count]) ?? []);
+  const metrics = summary ? [
+    { label: "Incidencias", value: summary.total, icon: ListFilter, tone: "neutral" },
+    ...statusMetrics.map((metric) => ({
+      label: statusLabels[metric.status],
+      value: counts.get(metric.status) ?? 0,
+      icon: metric.icon,
+      tone: metric.tone
+    }))
+  ] : [];
 
   const hasActiveFilters = Boolean(search || dateFrom || status !== "all" || category !== "all");
 
@@ -146,6 +120,18 @@ export function AdminIncidentsDashboard() {
     setDateFrom("");
   }
 
+  if (!summary) {
+    return (
+      <div className="admin-dashboard-content">
+        <div className="empty-results dashboard-error" role="alert">
+          <AlertCircle size={24} aria-hidden="true" />
+          <h2>No se pudo cargar el resumen</h2>
+          <p>{error ?? "La API o MySQL no están disponibles temporalmente."}</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="admin-dashboard-content">
       <section aria-labelledby="metrics-heading">
@@ -154,7 +140,7 @@ export function AdminIncidentsDashboard() {
             <p className="kicker">Resumen operativo</p>
             <h2 id="metrics-heading">Estado de incidencias</h2>
           </div>
-          <span className="demo-badge">Datos sintéticos</span>
+          <span className="demo-badge">Datos de MySQL</span>
         </div>
         <div className="stats-grid">
           {metrics.map((metric) => {
@@ -174,6 +160,27 @@ export function AdminIncidentsDashboard() {
         </div>
       </section>
 
+      <section className="category-summary" aria-labelledby="categories-heading">
+        <div className="section-heading-row">
+          <div>
+            <p className="kicker">Distribución actual</p>
+            <h2 id="categories-heading">Incidencias por categoría</h2>
+          </div>
+        </div>
+        {summary.categories.length > 0 ? (
+          <div className="category-distribution">
+            {summary.categories.map((item) => (
+              <article key={item.id}>
+                <span>{item.name}</span>
+                <strong>{item.count}</strong>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <p className="dashboard-empty-copy">Todavía no hay incidencias para distribuir por categoría.</p>
+        )}
+      </section>
+
       <section className="incidents-section" aria-labelledby="incidents-heading">
         <div className="section-heading-row">
           <div>
@@ -185,7 +192,14 @@ export function AdminIncidentsDashboard() {
           </span>
         </div>
 
-        <form className="filters-panel" role="search" onSubmit={(event) => event.preventDefault()}>
+        {summary.total === 0 ? (
+          <div className="empty-results" role="status">
+            <ListFilter size={24} aria-hidden="true" />
+            <h3>Todavía no hay incidencias registradas</h3>
+            <p>Los contadores se actualizarán automáticamente cuando existan registros reales en MySQL.</p>
+          </div>
+        ) : (
+          <><form className="filters-panel" role="search" onSubmit={(event) => event.preventDefault()}>
           <div className="filter-field filter-search">
             <label htmlFor="incident-search">Buscar</label>
             <div className="input-with-icon">
@@ -208,9 +222,9 @@ export function AdminIncidentsDashboard() {
               onChange={(event) => setStatus(event.target.value as IncidentStatus | "all")}
             >
               <option value="all">Todos</option>
-              <option value="reported">Reportada</option>
-              <option value="in_progress">En proceso</option>
-              <option value="resolved">Resuelta</option>
+              {Object.entries(statusLabels).map(([value, label]) => (
+                <option value={value} key={value}>{label}</option>
+              ))}
             </select>
           </div>
 
@@ -252,7 +266,7 @@ export function AdminIncidentsDashboard() {
           <>
             <div className="incident-table-wrap">
               <table className="incident-table">
-                <caption className="sr-only">Listado demostrativo de incidencias municipales</caption>
+                <caption className="sr-only">Incidencias municipales recientes almacenadas en MySQL</caption>
                 <thead>
                   <tr>
                     <th scope="col">Código</th>
@@ -268,9 +282,9 @@ export function AdminIncidentsDashboard() {
                       <td><strong>{incident.code}</strong></td>
                       <td>
                         <span className="incident-category">{incident.category}</span>
-                        <small>{incident.location}</small>
+                        <small>{incident.sector ?? "Sector no asignado"}</small>
                       </td>
-                      <td>{incident.dateLabel}</td>
+                      <td>{dateFormatter.format(new Date(incident.createdAt))}</td>
                       <td><StatusBadge status={incident.status} /></td>
                       <td>
                         <button className="table-action" type="button" disabled title="Disponible en una fase posterior">
@@ -283,7 +297,7 @@ export function AdminIncidentsDashboard() {
               </table>
             </div>
 
-            <ul className="incident-mobile-list" aria-label="Listado demostrativo de incidencias">
+            <ul className="incident-mobile-list" aria-label="Incidencias municipales recientes">
               {filteredIncidents.map((incident) => (
                 <li className="mobile-incident" key={incident.id}>
                   <div className="mobile-incident-head">
@@ -291,8 +305,8 @@ export function AdminIncidentsDashboard() {
                     <StatusBadge status={incident.status} />
                   </div>
                   <p>{incident.category}</p>
-                  <span>{incident.location}</span>
-                  <small>{incident.dateLabel}</small>
+                  <span>{incident.sector ?? "Sector no asignado"}</span>
+                  <small>{dateFormatter.format(new Date(incident.createdAt))}</small>
                   <button className="table-action" type="button" disabled title="Disponible en una fase posterior">
                     Detalle pendiente
                   </button>
@@ -310,6 +324,7 @@ export function AdminIncidentsDashboard() {
             </button>
           </div>
         )}
+        </>)}
       </section>
     </div>
   );

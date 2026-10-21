@@ -4,6 +4,7 @@ import { PrismaMariaDb } from "@prisma/adapter-mariadb";
 import { argon2id, hash } from "argon2";
 import { config as loadEnvironment } from "dotenv";
 import { PrismaClient, UserRole } from "../generated/prisma/client";
+import { assertLocalDevelopmentDatabase } from "./local-development-database";
 
 loadEnvironment({ path: resolve(process.cwd(), "../../.env") });
 
@@ -20,6 +21,8 @@ async function main() {
   const hmacSecret = required("AUTH_HMAC_SECRET");
   const connectionString = required("DATABASE_URL");
 
+  assertLocalDevelopmentDatabase(process.env.NODE_ENV, connectionString);
+
   if (!/^\d{8}$/.test(dni)) throw new Error("El DNI debe tener exactamente 8 dígitos.");
   if (fullName.length < 3 || fullName.length > 160) throw new Error("El nombre no es válido.");
   if (password.length < 12 || password.length > 128) {
@@ -30,8 +33,23 @@ async function main() {
   const prisma = new PrismaClient({ adapter });
   try {
     const dniHash = createHmac("sha256", hmacSecret).update(dni).digest("hex");
-    const existing = await prisma.worker.findUnique({ where: { dniHash }, select: { id: true } });
-    if (existing) throw new Error("Ya existe personal registrado con ese DNI.");
+    const existing = await prisma.worker.findUnique({
+      where: { dniHash },
+      select: { id: true },
+    });
+    if (existing) {
+      const syntheticMarker = await prisma.auditEvent.findFirst({
+        where: {
+          actorId: existing.id,
+          objectId: existing.id,
+          eventType: "AUTH_LOCAL_ADMIN_BOOTSTRAPPED",
+        },
+        select: { id: true },
+      });
+      if (!syntheticMarker) {
+        throw new Error("La cuenta existente no fue creada por el bootstrap sintético local.");
+      }
+    }
 
     const role = await prisma.role.findUnique({ where: { code: UserRole.ADMIN }, select: { id: true } });
     if (!role) throw new Error("No existe el rol ADMIN. Ejecuta primero las migraciones.");
@@ -42,10 +60,28 @@ async function main() {
       timeCost: 2,
       parallelism: 1,
     });
-    await prisma.worker.create({
-      data: { dniHash, fullName, passwordHash, roleId: role.id },
+    const now = new Date();
+    const worker = await prisma.worker.upsert({
+      where: { dniHash },
+      create: { dniHash, fullName, passwordHash, roleId: role.id },
+      update: { fullName, passwordHash, roleId: role.id, active: true, updatedAt: now },
     });
-    console.log("Administrador inicial creado correctamente. No se mostraron credenciales.");
+    await prisma.$transaction([
+      prisma.authSession.updateMany({
+        where: { workerId: worker.id, revokedAt: null },
+        data: { revokedAt: now },
+      }),
+      prisma.auditEvent.create({
+        data: {
+          actorId: worker.id,
+          eventType: "AUTH_LOCAL_ADMIN_BOOTSTRAPPED",
+          objectType: "worker",
+          objectId: worker.id,
+          metadata: { source: "local_cli", synthetic: true },
+        },
+      }),
+    ]);
+    console.log("Administrador sintético local preparado correctamente. No se mostraron credenciales.");
   } finally {
     await prisma.$disconnect();
   }

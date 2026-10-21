@@ -1,4 +1,5 @@
 import { HttpException, Injectable, ServiceUnavailableException } from "@nestjs/common";
+import { IncidentStatus } from "../generated/prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import type { CreateIncidentDto } from "./dto/create-incident.dto";
 
@@ -15,6 +16,65 @@ export class IncidentsService {
         orderBy: { name: "asc" },
       });
       return { categories };
+    } catch (error) {
+      this.rethrowOrReportUnavailable(error);
+    }
+  }
+
+  async getAdminDashboardSummary() {
+    this.requirePersistence();
+    try {
+      const [total, groupedByStatus, recent, categoryCounts] = await Promise.all([
+        this.prisma.db.incident.count(),
+        this.prisma.db.incident.groupBy({
+          by: ["status"],
+          _count: { _all: true },
+        }),
+        this.prisma.db.incident.findMany({
+          take: 10,
+          orderBy: { createdAt: "desc" },
+          select: {
+            id: true,
+            publicCode: true,
+            status: true,
+            createdAt: true,
+            category: { select: { name: true } },
+            sector: { select: { name: true } },
+          },
+        }),
+        this.prisma.db.category.findMany({
+          select: {
+            id: true,
+            name: true,
+            _count: { select: { incidents: true } },
+          },
+          orderBy: { name: "asc" },
+        }),
+      ]);
+      const statusCounts = new Map(groupedByStatus.map((item) => [item.status, item._count._all]));
+
+      return {
+        total,
+        byStatus: Object.values(IncidentStatus).map((status) => ({
+          status,
+          count: statusCounts.get(status) ?? 0,
+        })),
+        recent: recent.map((incident) => ({
+          id: incident.id,
+          code: incident.publicCode,
+          createdAt: incident.createdAt.toISOString(),
+          status: incident.status,
+          category: incident.category.name,
+          sector: incident.sector?.name ?? null,
+        })),
+        categories: categoryCounts
+          .map((category) => ({
+            id: category.id,
+            name: category.name,
+            count: category._count.incidents,
+          }))
+          .filter((category) => category.count > 0),
+      };
     } catch (error) {
       this.rethrowOrReportUnavailable(error);
     }

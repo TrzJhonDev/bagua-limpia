@@ -16,3 +16,4 @@ __pycache__/
 !.vscode/extensions.json
 storage/
 .agents/
+/scripts/reset-local-admin-password.local.ps1
