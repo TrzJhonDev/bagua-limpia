@@ -1,7 +1,15 @@
-import { HttpException, Injectable, ServiceUnavailableException } from "@nestjs/common";
+import {
+  BadRequestException,
+  ConflictException,
+  HttpException,
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+} from "@nestjs/common";
 import { IncidentStatus } from "../generated/prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import type { CreateIncidentDto } from "./dto/create-incident.dto";
+import type { CreateCategoryDto, UpdateCategoryDto } from "./dto/manage-category.dto";
 
 @Injectable()
 export class IncidentsService {
@@ -80,6 +88,114 @@ export class IncidentsService {
     }
   }
 
+  async listAdminCategories() {
+    this.requirePersistence();
+    try {
+      const categories = await this.prisma.db.category.findMany({
+        select: {
+          id: true,
+          name: true,
+          description: true,
+          active: true,
+          _count: { select: { incidents: true } },
+        },
+        orderBy: { name: "asc" },
+      });
+      return {
+        categories: categories.map((category) => ({
+          id: category.id,
+          code: category.id,
+          name: category.name,
+          description: category.description,
+          active: category.active,
+          incidentCount: category._count.incidents,
+        })),
+      };
+    } catch (error) {
+      this.rethrowCategoryError(error);
+    }
+  }
+
+  async createCategory(input: CreateCategoryDto) {
+    this.requirePersistence();
+    try {
+      const category = await this.prisma.db.category.create({
+        data: {
+          name: input.name,
+          description: input.description ?? null,
+        },
+        select: { id: true, name: true, description: true, active: true },
+      });
+      return {
+        category: {
+          ...category,
+          code: category.id,
+          incidentCount: 0,
+        },
+      };
+    } catch (error) {
+      this.rethrowCategoryError(error);
+    }
+  }
+
+  async updateCategory(id: string, input: UpdateCategoryDto) {
+    this.requirePersistence();
+    if (input.name === undefined && input.description === undefined && input.active === undefined) {
+      throw new BadRequestException("Debes indicar al menos un cambio para la categoría.");
+    }
+
+    try {
+      const category = await this.prisma.db.category.update({
+        where: { id },
+        data: {
+          ...(input.name === undefined ? {} : { name: input.name }),
+          ...(input.description === undefined ? {} : { description: input.description }),
+          ...(input.active === undefined ? {} : { active: input.active }),
+        },
+        select: {
+          id: true,
+          name: true,
+          description: true,
+          active: true,
+          _count: { select: { incidents: true } },
+        },
+      });
+      return {
+        category: {
+          id: category.id,
+          code: category.id,
+          name: category.name,
+          description: category.description,
+          active: category.active,
+          incidentCount: category._count.incidents,
+        },
+      };
+    } catch (error) {
+      this.rethrowCategoryError(error);
+    }
+  }
+
+  async deleteCategory(id: string) {
+    this.requirePersistence();
+    try {
+      const category = await this.prisma.db.category.findUnique({
+        where: { id },
+        select: { id: true, _count: { select: { incidents: true } } },
+      });
+      if (!category) throw new NotFoundException("La categoría no existe.");
+      if (category._count.incidents > 0) {
+        throw new ConflictException(
+          "La categoría está vinculada a incidencias y no puede eliminarse. Puedes desactivarla.",
+        );
+      }
+
+      await this.prisma.db.category.delete({ where: { id } });
+      return { deleted: true };
+    } catch (error) {
+      this.rethrowCategoryError(error);
+    }
+  }
+
   create(_citizenId: string, _idempotencyKey: string, _input: CreateIncidentDto): never {
     // No existe todavía evidencia persistida de identidad emitida por un proveedor autorizado.
     // Una bandera de entorno o una sesión ciudadana no constituyen verificación de identidad.
@@ -95,5 +211,23 @@ export class IncidentsService {
   private rethrowOrReportUnavailable(error: unknown): never {
     if (error instanceof HttpException) throw error;
     throw new ServiceUnavailableException("El registro de incidencias no está disponible temporalmente.");
+  }
+
+  private rethrowCategoryError(error: unknown): never {
+    if (error instanceof HttpException) throw error;
+    const code = this.readPersistenceErrorCode(error);
+    if (code === "P2002") throw new ConflictException("Ya existe una categoría con esa etiqueta.");
+    if (code === "P2025") throw new NotFoundException("La categoría no existe.");
+    if (code === "P2003") {
+      throw new ConflictException(
+        "La categoría está vinculada a incidencias y no puede eliminarse. Puedes desactivarla.",
+      );
+    }
+    throw new ServiceUnavailableException("No fue posible actualizar el catálogo de categorías.");
+  }
+
+  private readPersistenceErrorCode(error: unknown) {
+    if (typeof error !== "object" || error === null || !("code" in error)) return undefined;
+    return typeof error.code === "string" ? error.code : undefined;
   }
 }

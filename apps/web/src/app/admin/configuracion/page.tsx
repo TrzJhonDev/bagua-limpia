@@ -12,7 +12,7 @@ const predictionLabels = {
 type PredictionMode = keyof typeof predictionLabels;
 
 export default async function SettingsPage() {
-  await requireAdministrator();
+  const worker = await requireAdministrator();
   const configuredMode = process.env.PREDICTION_MODE ?? "disabled";
   const predictionMode: PredictionMode = configuredMode in predictionLabels
     ? configuredMode as PredictionMode
@@ -21,7 +21,7 @@ export default async function SettingsPage() {
 
   return (
     <main className="admin-layout">
-      <AdminNavigation active="settings" />
+      <AdminNavigation active="settings" role={worker.role} />
       <section className="admin-main">
         <div className="settings-shell">
           <Link className="back-link" href="/admin">← Volver al panel</Link>

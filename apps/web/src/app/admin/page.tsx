@@ -38,7 +38,7 @@ export default async function AdminDashboardPage() {
 
   return (
     <main className="admin-layout">
-      <AdminNavigation active="dashboard" />
+      <AdminNavigation active="dashboard" role={worker.role} />
       <section className="admin-main">
         <header className="admin-header">
           <div>
