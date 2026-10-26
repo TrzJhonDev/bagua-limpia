@@ -16,20 +16,35 @@ describe("CreateIncidentDto", () => {
     expect(errors).toHaveLength(0);
   });
 
+  it("acepta las coordenadas sintéticas cero dentro de los rangos reales", async () => {
+    const errors = await validate(
+      plainToInstance(CreateIncidentDto, {
+        ...validInput,
+        location: { latitude: 0, longitude: 0 },
+      }),
+    );
+
+    expect(errors).toHaveLength(0);
+  });
+
   it("rechaza descripciones cortas y coordenadas fuera de rango", async () => {
-    const errors = await validate(plainToInstance(CreateIncidentDto, {
-      ...validInput,
-      description: "corto",
-      location: { latitude: 91, longitude: -181 },
-    }));
+    const errors = await validate(
+      plainToInstance(CreateIncidentDto, {
+        ...validInput,
+        description: "corto",
+        location: { latitude: 91, longitude: -181 },
+      }),
+    );
     expect(errors).not.toHaveLength(0);
   });
 
   it("rechaza referencias que superan el límite de la migración", async () => {
-    const errors = await validate(plainToInstance(CreateIncidentDto, {
-      ...validInput,
-      addressReference: "x".repeat(301),
-    }));
+    const errors = await validate(
+      plainToInstance(CreateIncidentDto, {
+        ...validInput,
+        addressReference: "x".repeat(301),
+      }),
+    );
     expect(errors).not.toHaveLength(0);
   });
 });

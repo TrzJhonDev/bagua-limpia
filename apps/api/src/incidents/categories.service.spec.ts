@@ -1,4 +1,6 @@
 import { ConflictException } from "@nestjs/common";
+import type { ConfigService } from "@nestjs/config";
+import type { AuthCryptoService } from "../auth/auth-crypto.service";
 import type { PrismaService } from "../prisma/prisma.service";
 import { IncidentsService } from "./incidents.service";
 
@@ -26,6 +28,14 @@ function rejectedMock(error: unknown): AsyncMock<never> {
   return mock;
 }
 
+function createService(db: unknown) {
+  return new IncidentsService(
+    { enabled: true, db } as unknown as PrismaService,
+    {} as AuthCryptoService,
+    {} as ConfigService,
+  );
+}
+
 describe("IncidentsService category management", () => {
   it("lista categorías activas e inactivas con código estable y uso", async () => {
     const findMany = resolvedMock([
@@ -37,10 +47,7 @@ describe("IncidentsService category management", () => {
         _count: { incidents: 2 },
       },
     ]);
-    const service = new IncidentsService({
-      enabled: true,
-      db: { category: { findMany } },
-    } as unknown as PrismaService);
+    const service = createService({ category: { findMany } });
 
     await expect(service.listAdminCategories()).resolves.toEqual({
       categories: [
@@ -63,10 +70,7 @@ describe("IncidentsService category management", () => {
       description: null,
       active: true,
     });
-    const service = new IncidentsService({
-      enabled: true,
-      db: { category: { create } },
-    } as unknown as PrismaService);
+    const service = createService({ category: { create } });
 
     await expect(service.createCategory({ name: "Poda y residuos vegetales" })).resolves.toEqual({
       category: {
@@ -85,10 +89,7 @@ describe("IncidentsService category management", () => {
   });
 
   it("traduce la etiqueta duplicada a un conflicto comprensible", async () => {
-    const service = new IncidentsService({
-      enabled: true,
-      db: { category: { create: rejectedMock({ code: "P2002" }) } },
-    } as unknown as PrismaService);
+    const service = createService({ category: { create: rejectedMock({ code: "P2002" }) } });
 
     await expect(service.createCategory({ name: "Contenedor lleno" })).rejects.toThrow(
       ConflictException,
@@ -103,10 +104,7 @@ describe("IncidentsService category management", () => {
       active: false,
       _count: { incidents: 0 },
     });
-    const service = new IncidentsService({
-      enabled: true,
-      db: { category: { update } },
-    } as unknown as PrismaService);
+    const service = createService({ category: { update } });
 
     const result = await service.updateCategory(categoryId, {
       name: "Contenedor desbordado",
@@ -120,15 +118,12 @@ describe("IncidentsService category management", () => {
 
   it("rechaza eliminar una categoría utilizada y no ejecuta delete", async () => {
     const deleteCategory = resolvedMock({ id: categoryId });
-    const service = new IncidentsService({
-      enabled: true,
-      db: {
-        category: {
-          findUnique: resolvedMock({ id: categoryId, _count: { incidents: 3 } }),
-          delete: deleteCategory,
-        },
+    const service = createService({
+      category: {
+        findUnique: resolvedMock({ id: categoryId, _count: { incidents: 3 } }),
+        delete: deleteCategory,
       },
-    } as unknown as PrismaService);
+    });
 
     await expect(service.deleteCategory(categoryId)).rejects.toThrow(ConflictException);
     expect(deleteCategory.calls).toHaveLength(0);

@@ -1,4 +1,5 @@
 export type PredictionMode = "disabled" | "descriptive" | "predictive";
+export type IncidentCreationMode = "disabled" | "local-sandbox";
 
 export interface ValidatedEnvironment extends NodeJS.ProcessEnv {
   API_PORT: string;
@@ -9,7 +10,11 @@ export interface ValidatedEnvironment extends NodeJS.ProcessEnv {
   DATABASE_URL: string;
   DIRECT_URL: string;
   INCIDENT_CREATION_ENABLED: "true" | "false";
+  INCIDENT_CREATION_MODE: IncidentCreationMode;
   INCIDENT_IDEMPOTENCY_TTL_HOURS: string;
+  INCIDENT_LOCAL_SANDBOX_CITIZEN_IDS: string;
+  GEOCODING_SEARCH_URL: string;
+  MAP_TILE_URL: string;
   NODE_ENV: "development" | "test" | "production";
   PREDICTION_MODE: PredictionMode;
   PREDICTION_SYSTEM_ENABLED: "true" | "false";
@@ -20,6 +25,7 @@ export interface ValidatedEnvironment extends NodeJS.ProcessEnv {
 }
 
 const predictionModes = new Set<PredictionMode>(["disabled", "descriptive", "predictive"]);
+const incidentCreationModes = new Set<IncidentCreationMode>(["disabled", "local-sandbox"]);
 const nodeEnvironments = new Set(["development", "test", "production"]);
 
 function parseBoolean(value: string | undefined, fallback: boolean, name: string): "true" | "false" {
@@ -98,6 +104,18 @@ export function validateEnvironment(input: Record<string, unknown>): ValidatedEn
     throw new Error("PREDICTION_MODE debe ser disabled, descriptive o predictive.");
   }
 
+  const incidentCreationMode = (env.INCIDENT_CREATION_MODE ?? "disabled") as IncidentCreationMode;
+  if (!incidentCreationModes.has(incidentCreationMode)) {
+    throw new Error("INCIDENT_CREATION_MODE debe ser disabled o local-sandbox.");
+  }
+  const sandboxCitizenIds = (env.INCIDENT_LOCAL_SANDBOX_CITIZEN_IDS ?? "")
+    .split(",")
+    .map((value) => value.trim().toLowerCase())
+    .filter(Boolean);
+  if (sandboxCitizenIds.some((value) => !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value))) {
+    throw new Error("INCIDENT_LOCAL_SANDBOX_CITIZEN_IDS debe contener UUID válidos separados por comas.");
+  }
+
   const nodeEnvironment = env.NODE_ENV ?? "development";
   if (!nodeEnvironments.has(nodeEnvironment)) {
     throw new Error("NODE_ENV debe ser development, test o production.");
@@ -127,10 +145,24 @@ export function validateEnvironment(input: Record<string, unknown>): ValidatedEn
       false,
       "INCIDENT_CREATION_ENABLED",
     ),
+    INCIDENT_CREATION_MODE: incidentCreationMode,
     INCIDENT_IDEMPOTENCY_TTL_HOURS: parsePositiveInteger(
       env.INCIDENT_IDEMPOTENCY_TTL_HOURS,
       24,
       "INCIDENT_IDEMPOTENCY_TTL_HOURS",
+    ),
+    INCIDENT_LOCAL_SANDBOX_CITIZEN_IDS: [...new Set(sandboxCitizenIds)].join(","),
+    GEOCODING_SEARCH_URL: parseUrl(
+      env.GEOCODING_SEARCH_URL,
+      "https://nominatim.openstreetmap.org/search",
+      "GEOCODING_SEARCH_URL",
+      ["https:"],
+    ),
+    MAP_TILE_URL: parseUrl(
+      env.MAP_TILE_URL,
+      "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+      "MAP_TILE_URL",
+      ["https:"],
     ),
     NODE_ENV: nodeEnvironment as ValidatedEnvironment["NODE_ENV"],
     PREDICTION_MODE: predictionMode,

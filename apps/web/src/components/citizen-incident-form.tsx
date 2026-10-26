@@ -1,7 +1,10 @@
 "use client";
 
-import { Camera, MapPinned, Trash2 } from "lucide-react";
+import { Camera, Trash2 } from "lucide-react";
 import { FormEvent, useEffect, useRef, useState } from "react";
+import { CitizenLocationPicker } from "./citizen-location-picker";
+import { beginIncidentSubmission, createIncidentSubmissionState, finishIncidentSubmission } from "./incident-submission-state";
+import type { IncidentLocation, LocationSelection, LocationSource } from "./location-selection-state";
 
 const permittedPhotoTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
 
@@ -13,6 +16,7 @@ type IncidentCategory = {
 type FormErrors = {
   category?: string;
   description?: string;
+  location?: string;
 };
 
 type LocalPhoto = {
@@ -28,6 +32,10 @@ export function CitizenIncidentForm() {
   const [category, setCategory] = useState("");
   const [description, setDescription] = useState("");
   const [reference, setReference] = useState("");
+  const [location, setLocation] = useState<IncidentLocation | null>(null);
+  const [locationSource, setLocationSource] = useState<LocationSource | null>(null);
+  const [localSandboxAvailable, setLocalSandboxAvailable] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [photos, setPhotos] = useState<LocalPhoto[]>([]);
   const [errors, setErrors] = useState<FormErrors>({});
   const [photoError, setPhotoError] = useState("");
@@ -36,6 +44,7 @@ export function CitizenIncidentForm() {
   const descriptionInput = useRef<HTMLTextAreaElement>(null);
   const photoInput = useRef<HTMLInputElement>(null);
   const previewUrls = useRef(new Set<string>());
+  const submissionState = useRef(createIncidentSubmissionState());
 
   useEffect(() => {
     const controller = new AbortController();
@@ -47,7 +56,7 @@ export function CitizenIncidentForm() {
           credentials: "include",
           signal: controller.signal,
         });
-        const body = await response.json().catch(() => ({})) as {
+        const body = (await response.json().catch(() => ({}))) as {
           categories?: IncidentCategory[];
           message?: string;
         };
@@ -62,13 +71,33 @@ export function CitizenIncidentForm() {
       }
     }
 
+    async function loadLocalSandboxAvailability() {
+      try {
+        const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api";
+        const response = await fetch(`${apiUrl}/citizen/incidents/local-sandbox`, {
+          credentials: "include",
+          signal: controller.signal,
+        });
+        const body = (await response.json().catch(() => ({}))) as {
+          localSandboxAvailable?: boolean;
+        };
+        setLocalSandboxAvailable(response.ok && body.localSandboxAvailable === true);
+      } catch {
+        if (!controller.signal.aborted) setLocalSandboxAvailable(false);
+      }
+    }
+
     void loadCategories();
+    void loadLocalSandboxAvailability();
     return () => controller.abort();
   }, []);
 
-  useEffect(() => () => {
-    previewUrls.current.forEach((url) => URL.revokeObjectURL(url));
-  }, []);
+  useEffect(
+    () => () => {
+      previewUrls.current.forEach((url) => URL.revokeObjectURL(url));
+    },
+    [],
+  );
 
   function clearFieldError(field: keyof FormErrors) {
     setErrors((current) => {
@@ -98,7 +127,7 @@ export function CitizenIncidentForm() {
       return {
         id: `${file.name}-${file.lastModified}-${previewUrl}`,
         name: file.name,
-        previewUrl
+        previewUrl,
       };
     });
 
@@ -118,12 +147,21 @@ export function CitizenIncidentForm() {
     });
   }
 
-  function reviewForm(event: FormEvent<HTMLFormElement>) {
+  function updateLocation(next: LocationSelection) {
+    setFormMessage("");
+    setErrors((current) => ({ ...current, location: undefined }));
+    setLocation(next.location);
+    setLocationSource(next.source);
+    setReference(next.reference);
+  }
+
+  async function submitIncident(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     const nextErrors: FormErrors = {};
     if (!category) nextErrors.category = "Selecciona el tipo de incidencia.";
     if (!description.trim()) nextErrors.description = "Describe brevemente el problema para continuar.";
+    if (!location) nextErrors.location = "Selecciona una ubicación dentro de Bagua Chica para continuar.";
 
     setErrors(nextErrors);
     setFormMessage("");
@@ -136,18 +174,74 @@ export function CitizenIncidentForm() {
       requestAnimationFrame(() => descriptionInput.current?.focus());
       return;
     }
+    if (nextErrors.location || !location) return;
 
-    setFormMessage(
-      "La información está completa. Aún no se ha enviado: el registro real espera la integración de incidencias y evidencias."
-    );
+    const payload = {
+      categoryId: category,
+      description: description.trim(),
+      addressReference: reference.trim() || undefined,
+      location,
+    };
+    const attempt = beginIncidentSubmission(submissionState.current, payload, () => crypto.randomUUID());
+    if (!attempt.accepted || !attempt.key) return;
+
+    submissionState.current = attempt.state;
+    setSubmitting(true);
+    let confirmed = false;
+    try {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api";
+      const response = await fetch(`${apiUrl}/citizen/incidents`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "content-type": "application/json",
+          "idempotency-key": attempt.key,
+        },
+        body: JSON.stringify(payload),
+      });
+      const body = (await response.json().catch(() => ({}))) as {
+        incident?: { code: string; localSandbox: boolean };
+        message?: string;
+      };
+      if (!response.ok || !body.incident?.localSandbox) {
+        throw new Error(body.message ?? "No fue posible guardar la incidencia de prueba.");
+      }
+
+      confirmed = true;
+      setFormMessage(`Incidencia ${body.incident.code} guardada solo en la base local de pruebas. No fue enviada al municipio.`);
+      setCategory("");
+      setDescription("");
+      setReference("");
+      setLocation(null);
+      setLocationSource(null);
+      setPhotos((current) => {
+        current.forEach((photo) => {
+          URL.revokeObjectURL(photo.previewUrl);
+          previewUrls.current.delete(photo.previewUrl);
+        });
+        return [];
+      });
+    } catch (cause) {
+      setFormMessage(cause instanceof Error ? cause.message : "No fue posible guardar la incidencia de prueba.");
+    } finally {
+      submissionState.current = finishIncidentSubmission(submissionState.current, confirmed);
+      setSubmitting(false);
+    }
   }
 
   return (
-    <form className="report-form" noValidate onSubmit={reviewForm} aria-describedby="incident-form-status">
-      <div className="required-legend"><span aria-hidden="true">*</span> Campos obligatorios</div>
+    <form className="report-form" noValidate onSubmit={(event) => void submitIncident(event)} aria-describedby="incident-form-status">
+      <div className="required-legend">
+        <span aria-hidden="true">*</span> Campos obligatorios
+      </div>
 
       <label htmlFor="incident-category">
-        <span className="field-label">Tipo de incidencia <span className="required-mark" aria-hidden="true">*</span></span>
+        <span className="field-label">
+          Tipo de incidencia{" "}
+          <span className="required-mark" aria-hidden="true">
+            *
+          </span>
+        </span>
         <select
           ref={categoryInput}
           id="incident-category"
@@ -160,15 +254,34 @@ export function CitizenIncidentForm() {
           aria-describedby={errors.category ? "incident-category-error" : categoriesError ? "incident-categories-error" : undefined}
           disabled={categoriesLoading || Boolean(categoriesError)}
         >
-          <option value="" disabled>{categoriesLoading ? "Cargando categorías…" : "Selecciona una categoría"}</option>
-          {categories.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
+          <option value="" disabled>
+            {categoriesLoading ? "Cargando categorías…" : "Selecciona una categoría"}
+          </option>
+          {categories.map((item) => (
+            <option value={item.id} key={item.id}>
+              {item.name}
+            </option>
+          ))}
         </select>
       </label>
-      {categoriesError ? <span id="incident-categories-error" className="field-error" role="alert">{categoriesError}</span> : null}
-      {errors.category ? <span id="incident-category-error" className="field-error" role="alert">{errors.category}</span> : null}
+      {categoriesError ? (
+        <span id="incident-categories-error" className="field-error" role="alert">
+          {categoriesError}
+        </span>
+      ) : null}
+      {errors.category ? (
+        <span id="incident-category-error" className="field-error" role="alert">
+          {errors.category}
+        </span>
+      ) : null}
 
       <label htmlFor="incident-description">
-        <span className="field-label">Describe el problema <span className="required-mark" aria-hidden="true">*</span></span>
+        <span className="field-label">
+          Describe el problema{" "}
+          <span className="required-mark" aria-hidden="true">
+            *
+          </span>
+        </span>
         <textarea
           ref={descriptionInput}
           id="incident-description"
@@ -183,11 +296,19 @@ export function CitizenIncidentForm() {
           placeholder="Cuéntanos qué ocurre y agrega una referencia fácil de reconocer."
         />
       </label>
-      <span id="incident-description-help" className="field-help">No incluyas datos personales de otras personas.</span>
-      {errors.description ? <span id="incident-description-error" className="field-error" role="alert">{errors.description}</span> : null}
+      <span id="incident-description-help" className="field-help">
+        No incluyas datos personales de otras personas.
+      </span>
+      {errors.description ? (
+        <span id="incident-description-error" className="field-error" role="alert">
+          {errors.description}
+        </span>
+      ) : null}
 
       <label htmlFor="incident-reference">
-        <span className="field-label">Referencia del lugar <span className="optional-label">Opcional</span></span>
+        <span className="field-label">
+          Referencia del lugar <span className="optional-label">Opcional</span>
+        </span>
         <input
           id="incident-reference"
           value={reference}
@@ -219,14 +340,23 @@ export function CitizenIncidentForm() {
         />
         <div className="upload-box">
           <Camera aria-hidden="true" />
-          <div><strong>Añadir fotografías</strong><span id="incident-photo-help">Selecciona imágenes desde el dispositivo.</span></div>
+          <div>
+            <strong>Añadir fotografías</strong>
+            <span id="incident-photo-help">Selecciona imágenes desde el dispositivo.</span>
+          </div>
           <button className="small-button" type="button" onClick={() => photoInput.current?.click()}>
             Seleccionar
           </button>
         </div>
-        {photoError ? <p className="field-error" role="alert">{photoError}</p> : null}
+        {photoError ? (
+          <p className="field-error" role="alert">
+            {photoError}
+          </p>
+        ) : null}
         <p className="selection-status" aria-live="polite">
-          {photos.length ? `${photos.length} fotografía${photos.length === 1 ? "" : "s"} seleccionada${photos.length === 1 ? "" : "s"}.` : "No has seleccionado fotografías."}
+          {photos.length
+            ? `${photos.length} fotografía${photos.length === 1 ? "" : "s"} seleccionada${photos.length === 1 ? "" : "s"}.`
+            : "No has seleccionado fotografías."}
         </p>
         {photos.length ? (
           <ul className="photo-preview-list" aria-label="Fotografías seleccionadas">
@@ -246,17 +376,26 @@ export function CitizenIncidentForm() {
         ) : null}
       </section>
 
-      <section className="location-pending" aria-labelledby="location-heading">
-        <MapPinned aria-hidden="true" />
-        <div>
-          <h2 id="location-heading">Ubicación en mapa</h2>
-          <p>La selección de ubicación se habilitará cuando esté disponible el módulo de mapas.</p>
-        </div>
-      </section>
+      <CitizenLocationPicker
+        selection={location && locationSource ? { location, reference, source: locationSource } : null}
+        localSandboxAvailable={localSandboxAvailable}
+        disabled={submitting}
+        formError={errors.location}
+        onChange={updateLocation}
+        onClear={() => {
+          setLocation(null);
+          setLocationSource(null);
+          setReference("");
+          setErrors((current) => ({ ...current, location: undefined }));
+        }}
+      />
 
-      <button className="button primary full" type="submit">Revisar información</button>
+      <button className="button primary full" type="submit" disabled={submitting}>
+        {submitting ? "Guardando prueba local…" : "Registrar prueba local"}
+      </button>
       <p id="incident-form-status" className="form-feedback" role="status" aria-live="polite">
-        {formMessage || "El registro real se habilitará cuando exista una API de incidencias y una política aprobada para fotografías."}
+        {formMessage ||
+          "Este formulario solo guardará datos cuando la API esté configurada explícitamente en modo local de pruebas. Las fotografías no se envían."}
       </p>
     </form>
   );

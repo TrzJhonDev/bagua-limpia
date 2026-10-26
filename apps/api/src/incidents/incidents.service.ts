@@ -1,19 +1,20 @@
-import {
-  BadRequestException,
-  ConflictException,
-  HttpException,
-  Injectable,
-  NotFoundException,
-  ServiceUnavailableException,
-} from "@nestjs/common";
+import { createHash, randomUUID } from "node:crypto";
+import { BadRequestException, ConflictException, HttpException, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import { AuthCryptoService } from "../auth/auth-crypto.service";
 import { IncidentStatus } from "../generated/prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import type { CreateIncidentDto } from "./dto/create-incident.dto";
 import type { CreateCategoryDto, UpdateCategoryDto } from "./dto/manage-category.dto";
+import { isSyntheticTestLocation, isWithinBaguaUrbanServiceArea } from "./location-policy";
 
 @Injectable()
 export class IncidentsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly crypto: AuthCryptoService,
+    private readonly config: ConfigService,
+  ) {}
 
   async listCitizenIncidents(citizenId: string) {
     this.requirePersistence();
@@ -106,6 +107,12 @@ export class IncidentsService {
     } catch (error) {
       this.rethrowOrReportUnavailable(error);
     }
+  }
+
+  async getLocalSandboxAvailability(citizenId: string) {
+    return {
+      localSandboxAvailable: await this.isLocalSandboxAvailable(citizenId),
+    };
   }
 
   async getAdminDashboardSummary() {
@@ -263,9 +270,7 @@ export class IncidentsService {
       });
       if (!category) throw new NotFoundException("La categoría no existe.");
       if (category._count.incidents > 0) {
-        throw new ConflictException(
-          "La categoría está vinculada a incidencias y no puede eliminarse. Puedes desactivarla.",
-        );
+        throw new ConflictException("La categoría está vinculada a incidencias y no puede eliminarse. Puedes desactivarla.");
       }
 
       await this.prisma.db.category.delete({ where: { id } });
@@ -275,10 +280,162 @@ export class IncidentsService {
     }
   }
 
-  create(_citizenId: string, _idempotencyKey: string, _input: CreateIncidentDto): never {
-    // No existe todavía evidencia persistida de identidad emitida por un proveedor autorizado.
-    // Una bandera de entorno o una sesión ciudadana no constituyen verificación de identidad.
-    throw new ServiceUnavailableException("El registro de incidencias permanece deshabilitado.");
+  async create(citizenId: string, idempotencyKey: string, input: CreateIncidentDto) {
+    this.requirePersistence();
+    await this.requireLocalSandbox(citizenId);
+    if (!isSyntheticTestLocation(input.location) && !isWithinBaguaUrbanServiceArea(input.location)) {
+      throw new BadRequestException("La ubicación debe estar dentro de la zona urbana de servicio de Bagua Chica.");
+    }
+
+    const idempotencyKeyHash = this.crypto.protectIdempotencyKey(idempotencyKey);
+    const requestFingerprint = createHash("sha256")
+      .update(
+        JSON.stringify({
+          categoryId: input.categoryId,
+          description: input.description,
+          addressReference: input.addressReference ?? null,
+          latitude: input.location.latitude,
+          longitude: input.location.longitude,
+        }),
+      )
+      .digest("hex");
+    const ttlHours = Number(this.config.get<string>("INCIDENT_IDEMPOTENCY_TTL_HOURS", "24"));
+
+    try {
+      const incident = await this.prisma.db.$transaction(async (transaction) => {
+        const priorRequest = await transaction.incidentSubmissionRequest.findUnique({
+          where: {
+            citizenId_idempotencyKeyHash: { citizenId, idempotencyKeyHash },
+          },
+          select: {
+            requestFingerprint: true,
+            incident: {
+              select: { publicCode: true, status: true, createdAt: true },
+            },
+          },
+        });
+        if (priorRequest) {
+          if (priorRequest.requestFingerprint !== requestFingerprint) {
+            throw new ConflictException("La clave de idempotencia ya fue utilizada con otros datos.");
+          }
+          return priorRequest.incident;
+        }
+
+        const category = await transaction.category.findUnique({
+          where: { id: input.categoryId },
+          select: { id: true, active: true },
+        });
+        if (!category?.active) {
+          throw new BadRequestException("La categoría seleccionada no existe o no está activa.");
+        }
+
+        const created = await transaction.incident.create({
+          data: {
+            publicCode: this.createLocalPublicCode(),
+            citizenId,
+            categoryId: category.id,
+            description: input.description,
+            latitude: input.location.latitude,
+            longitude: input.location.longitude,
+            addressReference: input.addressReference ?? null,
+            status: IncidentStatus.REPORTED,
+            isSynthetic: true,
+            history: {
+              create: {
+                previousStatus: null,
+                newStatus: IncidentStatus.REPORTED,
+                observation: "Incidencia registrada en la base local de pruebas.",
+                isPublic: true,
+              },
+            },
+          },
+          select: {
+            id: true,
+            publicCode: true,
+            status: true,
+            createdAt: true,
+          },
+        });
+        await transaction.incidentSubmissionRequest.create({
+          data: {
+            citizenId,
+            incidentId: created.id,
+            idempotencyKeyHash,
+            requestFingerprint,
+            expiresAt: new Date(Date.now() + ttlHours * 60 * 60 * 1000),
+          },
+        });
+        return created;
+      });
+
+      return {
+        incident: {
+          code: incident.publicCode,
+          status: incident.status,
+          createdAt: incident.createdAt.toISOString(),
+          localSandbox: true,
+        },
+      };
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      throw new ServiceUnavailableException("No fue posible guardar la incidencia en la base local de pruebas.");
+    }
+  }
+
+  private async requireLocalSandbox(citizenId: string) {
+    if (!(await this.isLocalSandboxAvailable(citizenId))) {
+      throw new ServiceUnavailableException("El registro de incidencias permanece deshabilitado.");
+    }
+  }
+
+  private async isLocalSandboxAvailable(citizenId: string) {
+    if (!this.prisma.enabled) return false;
+
+    const allowedCitizenIds = new Set(
+      this.config
+        .get<string>("INCIDENT_LOCAL_SANDBOX_CITIZEN_IDS", "")
+        .split(",")
+        .map((value) => value.trim().toLowerCase())
+        .filter(Boolean),
+    );
+    if (
+      this.config.get<string>("NODE_ENV") !== "development" ||
+      this.config.get<string>("INCIDENT_CREATION_MODE", "disabled") !== "local-sandbox" ||
+      !allowedCitizenIds.has(citizenId.toLowerCase())
+    ) {
+      return false;
+    }
+
+    let target: URL;
+    try {
+      target = new URL(this.config.get<string>("DATABASE_URL", ""));
+    } catch {
+      return false;
+    }
+    if (
+      target.protocol !== "mysql:" ||
+      !["localhost", "127.0.0.1"].includes(target.hostname) ||
+      (target.port || "3306") !== "3306" ||
+      target.pathname.replace(/^\//, "") !== "bagua_limpia_dev"
+    ) {
+      return false;
+    }
+
+    try {
+      const rows = await this.prisma.db.$queryRawUnsafe<Array<{ databaseName: string | null; port: number | bigint | string }>>(
+        "SELECT DATABASE() AS databaseName, @@port AS port",
+      );
+      if (!rows[0] || rows[0].databaseName !== "bagua_limpia_dev" || String(rows[0].port) !== "3306") {
+        return false;
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private createLocalPublicCode() {
+    return `BL-L-${new Date().getUTCFullYear()}-${randomUUID().slice(0, 12).toUpperCase()}`;
   }
 
   private requirePersistence() {
@@ -303,9 +460,7 @@ export class IncidentsService {
     if (code === "P2002") throw new ConflictException("Ya existe una categoría con esa etiqueta.");
     if (code === "P2025") throw new NotFoundException("La categoría no existe.");
     if (code === "P2003") {
-      throw new ConflictException(
-        "La categoría está vinculada a incidencias y no puede eliminarse. Puedes desactivarla.",
-      );
+      throw new ConflictException("La categoría está vinculada a incidencias y no puede eliminarse. Puedes desactivarla.");
     }
     throw new ServiceUnavailableException("No fue posible actualizar el catálogo de categorías.");
   }

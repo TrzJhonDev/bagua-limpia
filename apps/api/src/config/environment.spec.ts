@@ -9,6 +9,8 @@ describe("validateEnvironment", () => {
     expect(result.DATABASE_ENABLED).toBe("false");
     expect(result.DIRECT_URL).toContain("localhost:3306/bagua_limpia_dev");
     expect(result.INCIDENT_CREATION_ENABLED).toBe("false");
+    expect(result.INCIDENT_CREATION_MODE).toBe("disabled");
+    expect(result.INCIDENT_LOCAL_SANDBOX_CITIZEN_IDS).toBe("");
     expect(result.PREDICTION_MODE).toBe("disabled");
     expect(result.PREDICTION_SYSTEM_ENABLED).toBe("false");
   });
@@ -37,6 +39,21 @@ describe("validateEnvironment", () => {
   it("rechaza valores de configuración inválidos", () => {
     expect(() => validateEnvironment({ ...authEnvironment, API_PORT: "70000" })).toThrow("puerto válido");
     expect(() => validateEnvironment({ ...authEnvironment, PREDICTION_MODE: "automatic" })).toThrow("PREDICTION_MODE");
+    expect(() => validateEnvironment({ ...authEnvironment, INCIDENT_CREATION_MODE: "production" })).toThrow("INCIDENT_CREATION_MODE");
+    expect(() => validateEnvironment({
+      ...authEnvironment,
+      INCIDENT_LOCAL_SANDBOX_CITIZEN_IDS: "no-es-un-uuid",
+    })).toThrow("UUID válidos");
+  });
+
+  it("normaliza la lista explícita de ciudadanos sintéticos", () => {
+    const result = validateEnvironment({
+      ...authEnvironment,
+      INCIDENT_CREATION_MODE: "local-sandbox",
+      INCIDENT_LOCAL_SANDBOX_CITIZEN_IDS: "34AC39CE-6D95-4D2D-A323-B8AC2A6F3A0E, 34ac39ce-6d95-4d2d-a323-b8ac2a6f3a0e",
+    });
+
+    expect(result.INCIDENT_LOCAL_SANDBOX_CITIZEN_IDS).toBe("34ac39ce-6d95-4d2d-a323-b8ac2a6f3a0e");
   });
 
   it("rechaza un protocolo distinto de MySQL", () => {

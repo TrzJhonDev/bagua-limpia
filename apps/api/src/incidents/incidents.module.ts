@@ -5,10 +5,11 @@ import { AdminIncidentsController } from "./admin-incidents.controller";
 import { IncidentsController } from "./incidents.controller";
 import { CitizenOriginGuard } from "./guards/citizen-origin.guard";
 import { IncidentsService } from "./incidents.service";
+import { LocationService } from "./location.service";
 
 @Module({
   imports: [AuthModule],
   controllers: [IncidentsController, AdminIncidentsController, AdminCategoriesController],
-  providers: [IncidentsService, CitizenOriginGuard],
+  providers: [IncidentsService, LocationService, CitizenOriginGuard],
 })
 export class IncidentsModule {}

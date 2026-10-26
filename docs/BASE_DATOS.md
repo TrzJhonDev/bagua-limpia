@@ -18,12 +18,17 @@ DATABASE_ENABLED=false
 DATABASE_URL=mysql://bagua_limpia_dev:change_me@localhost:3306/bagua_limpia_dev
 DIRECT_URL=mysql://bagua_limpia_dev:change_me@localhost:3306/bagua_limpia_dev
 INCIDENT_CREATION_ENABLED=false
+INCIDENT_CREATION_MODE=disabled
+INCIDENT_LOCAL_SANDBOX_CITIZEN_IDS=
+INCIDENT_IDEMPOTENCY_TTL_HOURS=24
 ```
 
 - `DATABASE_ENABLED` controla si la API abre la conexión.
 - `DATABASE_URL` es utilizada por la API.
 - `DIRECT_URL` es utilizada por Prisma CLI.
-- `INCIDENT_CREATION_ENABLED` está reservada para una integración futura; establecerla en `true` no habilita la publicación actual.
+- `INCIDENT_CREATION_ENABLED` es un interruptor heredado; establecerlo en `true` no habilita publicaciones.
+- `INCIDENT_CREATION_MODE=local-sandbox` solo permite escrituras con `NODE_ENV=development`, una cuenta sintética incluida por UUID interno en `INCIDENT_LOCAL_SANDBOX_CITIZEN_IDS` y la conexión efectiva `localhost` o `127.0.0.1:3306/bagua_limpia_dev`. Fuera de esas condiciones la API responde `503`.
+- El modo local guarda incidencias sintéticas de prueba; no verifica identidad ni representa un envío real al municipio.
 
 Las contraseñas con caracteres especiales deben codificarse como URL. El repositorio solo contiene valores de ejemplo; las credenciales reales permanecen en el `.env` local ignorado por Git.
 

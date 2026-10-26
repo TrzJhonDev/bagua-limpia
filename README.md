@@ -77,8 +77,8 @@ No se debe ejecutar `db:migrate:dev` contra una base compartida o productiva. Co
 - Las sesiones se almacenan en el servidor; el navegador recibe una cookie `HttpOnly`.
 - Los DNI se protegen con HMAC y las contraseñas del personal con Argon2id.
 - Una sesión ciudadana no demuestra identidad real.
-- La creación de incidencias permanece bloqueada incondicionalmente con HTTP `503`.
-- `INCIDENT_CREATION_ENABLED=true` no habilita publicaciones sin un mecanismo autorizado y persistido de verificación de identidad.
+- La creación de incidencias permanece bloqueada con HTTP `503`, salvo en el modo `local-sandbox` explícito para cuentas sintéticas y MySQL local verificado.
+- `INCIDENT_CREATION_ENABLED=true` no habilita publicaciones; el modo local tampoco convierte una sesión ciudadana en identidad verificada ni representa un envío al municipio.
 - El componente predictivo permanece desactivado hasta contar con autorización institucional, datos suficientes y un modelo aprobado.
 
 ## Documentación
