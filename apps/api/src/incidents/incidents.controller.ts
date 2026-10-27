@@ -48,6 +48,16 @@ export class IncidentsController {
     return this.locations.search(query);
   }
 
+  @Get("locations/reverse")
+  reverseLocation(
+    @Query("latitude") latitude: string | undefined,
+    @Query("longitude") longitude: string | undefined,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    this.requireCitizen(request);
+    return this.locations.reverse(latitude, longitude);
+  }
+
   @Get(":code")
   getOwn(@Param("code") code: string, @Req() request: AuthenticatedRequest) {
     if (request.auth.kind !== "citizen") {

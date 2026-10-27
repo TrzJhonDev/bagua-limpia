@@ -29,6 +29,13 @@ type SearchResult = {
   longitude: number;
 };
 
+type AddressResult = {
+  displayName: string;
+  street: string | null;
+  houseNumber: string | null;
+  neighborhood: string | null;
+};
+
 type Props = {
   selection: LocationSelection | null;
   localSandboxAvailable: boolean;
@@ -134,6 +141,7 @@ export function CitizenLocationPicker({ selection, localSandboxAvailable, disabl
   const [locating, setLocating] = useState(false);
   const [message, setMessage] = useState("");
   const [configError, setConfigError] = useState("");
+  const reverseRequest = useRef(0);
 
   useEffect(() => {
     const media = window.matchMedia(`(min-width: ${LOCATION_MAP_MIN_WIDTH}px)`);
@@ -191,6 +199,7 @@ export function CitizenLocationPicker({ selection, localSandboxAvailable, disabl
   }
 
   function selectResult(result: SearchResult) {
+    reverseRequest.current += 1;
     onChange(
       createLocationSelection(
         { latitude: result.latitude, longitude: result.longitude },
@@ -201,6 +210,34 @@ export function CitizenLocationPicker({ selection, localSandboxAvailable, disabl
     setQuery(result.displayName);
     setResults([]);
     setMessage("");
+  }
+
+  async function resolveLocationReference(selection: LocationSelection) {
+    const requestId = reverseRequest.current + 1;
+    reverseRequest.current = requestId;
+    onChange(selection);
+    setMessage("");
+    try {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api";
+      const query = new URLSearchParams({
+        latitude: String(selection.location.latitude),
+        longitude: String(selection.location.longitude),
+      });
+      const response = await fetch(`${apiUrl}/citizen/incidents/locations/reverse?${query}`, {
+        credentials: "include",
+      });
+      const body = (await response.json().catch(() => ({}))) as { result?: AddressResult | null };
+      if (requestId !== reverseRequest.current) return;
+      if (response.ok && body.result?.displayName) {
+        onChange({ ...selection, reference: body.result.displayName });
+      } else {
+        setMessage("Conservamos las coordenadas seleccionadas, pero no encontramos una dirección legible.");
+      }
+    } catch {
+      if (requestId === reverseRequest.current) {
+        setMessage("Conservamos las coordenadas seleccionadas, pero la dirección no está disponible.");
+      }
+    }
   }
 
   function requestDeviceLocation() {
@@ -220,7 +257,7 @@ export function CitizenLocationPicker({ selection, localSandboxAvailable, disabl
         if (!isWithinLocationBounds(point, config.serviceArea.bounds)) {
           setMessage("Tu ubicación está fuera de la zona urbana admitida. Busca una dirección dentro de Bagua Chica.");
         } else {
-          onChange(createLocationSelection(point, "Ubicación actual del dispositivo", "device"));
+          void resolveLocationReference(createLocationSelection(point, "Coordenadas obtenidas del dispositivo; dirección no disponible", "device"));
           setMessage("");
         }
         setLocating(false);
@@ -234,12 +271,14 @@ export function CitizenLocationPicker({ selection, localSandboxAvailable, disabl
   }
 
   function useSyntheticLocation() {
+    reverseRequest.current += 1;
     onChange(createLocationSelection({ latitude: 0, longitude: 0 }, "Ubicación sintética de prueba; no representa un lugar real", "synthetic"));
     setResults([]);
     setMessage("");
   }
 
   function clearSelection() {
+    reverseRequest.current += 1;
     onClear();
     setQuery("");
     setResults([]);
@@ -332,7 +371,7 @@ export function CitizenLocationPicker({ selection, localSandboxAvailable, disabl
 
       {(isDesktop || mobileMapOpen) && config ? (
         <div className={`location-map-shell${!isDesktop ? " location-map-shell-mobile" : ""}`} id={!isDesktop ? "incident-location-mobile-map" : undefined}>
-          <LocationMap config={config} selection={selection} onPick={onChange} />
+          <LocationMap config={config} selection={selection} onPick={(next) => void resolveLocationReference(next)} />
           <p>Zona urbana aproximada de servicio. Haz clic en el mapa o arrastra el marcador para precisar el punto.</p>
         </div>
       ) : null}

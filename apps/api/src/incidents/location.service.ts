@@ -1,17 +1,31 @@
 import { BadRequestException, Injectable, ServiceUnavailableException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { BAGUA_URBAN_SERVICE_AREA, isWithinBaguaUrbanServiceArea } from "./location-policy";
+import { BAGUA_URBAN_SERVICE_AREA, isSyntheticTestLocation, isWithinBaguaUrbanServiceArea } from "./location-policy";
 
 type NominatimResult = {
   place_id?: number;
   display_name?: string;
   lat?: string;
   lon?: string;
+  address?: {
+    road?: string;
+    pedestrian?: string;
+    residential?: string;
+    house_number?: string;
+    suburb?: string;
+    neighbourhood?: string;
+    quarter?: string;
+  };
 };
 
 type CachedSearch = {
   expiresAt: number;
   results: LocationSearchResult[];
+};
+
+type CachedReverse = {
+  expiresAt: number;
+  result: LocationAddressResult | null;
 };
 
 export type LocationSearchResult = {
@@ -21,9 +35,17 @@ export type LocationSearchResult = {
   longitude: number;
 };
 
+export type LocationAddressResult = {
+  displayName: string;
+  street: string | null;
+  houseNumber: string | null;
+  neighborhood: string | null;
+};
+
 @Injectable()
 export class LocationService {
   private readonly cache = new Map<string, CachedSearch>();
+  private readonly reverseCache = new Map<string, CachedReverse>();
   private providerQueue: Promise<void> = Promise.resolve();
   private nextProviderRequestAt = 0;
 
@@ -57,6 +79,27 @@ export class LocationService {
     const results = await this.withProviderLimit(() => this.searchProvider(query));
     this.cache.set(cacheKey, { results, expiresAt: Date.now() + 10 * 60 * 1000 });
     return { results };
+  }
+
+  async reverse(latitudeValue: string | number | undefined, longitudeValue: string | number | undefined) {
+    const point = { latitude: Number(latitudeValue), longitude: Number(longitudeValue) };
+    if (!Number.isFinite(point.latitude) || !Number.isFinite(point.longitude)) {
+      throw new BadRequestException("Las coordenadas no son válidas.");
+    }
+    if (isSyntheticTestLocation(point)) {
+      return { result: null };
+    }
+    if (!isWithinBaguaUrbanServiceArea(point)) {
+      throw new BadRequestException("Las coordenadas están fuera de la zona urbana de Bagua Chica.");
+    }
+
+    const cacheKey = `${point.latitude.toFixed(6)},${point.longitude.toFixed(6)}`;
+    const cached = this.reverseCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) return { result: cached.result };
+
+    const result = await this.withProviderLimit(() => this.reverseProvider(point));
+    this.reverseCache.set(cacheKey, { result, expiresAt: Date.now() + 24 * 60 * 60 * 1000 });
+    return { result };
   }
 
   private async searchProvider(query: string): Promise<LocationSearchResult[]> {
@@ -104,6 +147,44 @@ export class LocationService {
         );
     } catch {
       throw new ServiceUnavailableException("No fue posible buscar direcciones en este momento. Intenta nuevamente.");
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  private async reverseProvider(point: { latitude: number; longitude: number }): Promise<LocationAddressResult | null> {
+    const endpoint = new URL(
+      this.config.get<string>("GEOCODING_REVERSE_URL", "https://nominatim.openstreetmap.org/reverse"),
+    );
+    endpoint.searchParams.set("lat", String(point.latitude));
+    endpoint.searchParams.set("lon", String(point.longitude));
+    endpoint.searchParams.set("format", "jsonv2");
+    endpoint.searchParams.set("addressdetails", "1");
+    endpoint.searchParams.set("accept-language", "es");
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8_000);
+    try {
+      const response = await fetch(endpoint, {
+        headers: {
+          Accept: "application/json",
+          "User-Agent": "BaguaLimpia/0.1 (municipal incident reverse geocoding)",
+        },
+        signal: controller.signal,
+      });
+      if (response.status === 404) return null;
+      if (!response.ok) throw new Error(`Geocoder returned ${response.status}`);
+      const payload = (await response.json()) as NominatimResult;
+      const displayName = payload.display_name?.trim() ?? "";
+      if (!displayName) return null;
+      return {
+        displayName,
+        street: payload.address?.road ?? payload.address?.pedestrian ?? payload.address?.residential ?? null,
+        houseNumber: payload.address?.house_number ?? null,
+        neighborhood: payload.address?.suburb ?? payload.address?.neighbourhood ?? payload.address?.quarter ?? null,
+      };
+    } catch {
+      throw new ServiceUnavailableException("No fue posible resolver la dirección en este momento.");
     } finally {
       clearTimeout(timeout);
     }

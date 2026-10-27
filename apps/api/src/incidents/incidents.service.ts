@@ -6,7 +6,17 @@ import { IncidentStatus } from "../generated/prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import type { CreateIncidentDto } from "./dto/create-incident.dto";
 import type { CreateCategoryDto, UpdateCategoryDto } from "./dto/manage-category.dto";
+import type { ListAdminIncidentsQueryDto, UpdateIncidentStatusDto } from "./dto/manage-incident.dto";
 import { isSyntheticTestLocation, isWithinBaguaUrbanServiceArea } from "./location-policy";
+
+const INCIDENT_TRANSITIONS: Record<IncidentStatus, readonly IncidentStatus[]> = {
+  [IncidentStatus.REPORTED]: [IncidentStatus.VERIFIED, IncidentStatus.REJECTED],
+  [IncidentStatus.VERIFIED]: [IncidentStatus.IN_PROGRESS, IncidentStatus.REJECTED],
+  [IncidentStatus.IN_PROGRESS]: [IncidentStatus.RESOLVED],
+  [IncidentStatus.RESOLVED]: [IncidentStatus.REOPENED],
+  [IncidentStatus.REJECTED]: [IncidentStatus.REOPENED],
+  [IncidentStatus.REOPENED]: [IncidentStatus.IN_PROGRESS, IncidentStatus.REJECTED],
+};
 
 @Injectable()
 export class IncidentsService {
@@ -171,6 +181,175 @@ export class IncidentsService {
       };
     } catch (error) {
       this.rethrowOrReportUnavailable(error);
+    }
+  }
+
+  async listAdminIncidents(query: ListAdminIncidentsQueryDto) {
+    this.requirePersistence();
+    try {
+      const [incidents, categories] = await Promise.all([
+        this.prisma.db.incident.findMany({
+          where: {
+            ...(query.status ? { status: query.status } : {}),
+            ...(query.categoryId ? { categoryId: query.categoryId } : {}),
+            ...(query.search ? { publicCode: { contains: query.search } } : {}),
+          },
+          take: 100,
+          orderBy: { createdAt: "desc" },
+          select: {
+            publicCode: true,
+            status: true,
+            createdAt: true,
+            updatedAt: true,
+            isSynthetic: true,
+            addressReference: true,
+            latitude: true,
+            longitude: true,
+            category: { select: { id: true, name: true } },
+            sector: { select: { name: true } },
+          },
+        }),
+        this.prisma.db.category.findMany({
+          select: { id: true, name: true },
+          orderBy: { name: "asc" },
+        }),
+      ]);
+
+      return {
+        incidents: incidents.map((incident) => ({
+          code: incident.publicCode,
+          category: incident.category,
+          sector: incident.sector?.name ?? null,
+          status: incident.status,
+          isSynthetic: incident.isSynthetic,
+          locationLabel: incident.addressReference ?? (isSyntheticTestLocation({
+            latitude: Number(incident.latitude),
+            longitude: Number(incident.longitude),
+          }) ? "Registro sintético sin ubicación real" : "Dirección no disponible"),
+          createdAt: incident.createdAt.toISOString(),
+          updatedAt: incident.updatedAt.toISOString(),
+        })),
+        categories,
+      };
+    } catch (error) {
+      this.rethrowAdminIncidentError(error);
+    }
+  }
+
+  async getAdminIncident(publicCode: string) {
+    this.requirePersistence();
+    try {
+      const incident = await this.prisma.db.incident.findUnique({
+        where: { publicCode },
+        select: {
+          publicCode: true,
+          description: true,
+          status: true,
+          latitude: true,
+          longitude: true,
+          addressReference: true,
+          isSynthetic: true,
+          createdAt: true,
+          updatedAt: true,
+          category: { select: { id: true, name: true } },
+          sector: { select: { name: true } },
+          history: {
+            select: {
+              id: true,
+              previousStatus: true,
+              newStatus: true,
+              observation: true,
+              isPublic: true,
+              changedAt: true,
+              worker: { select: { fullName: true, role: { select: { code: true } } } },
+            },
+            orderBy: { changedAt: "asc" },
+          },
+        },
+      });
+      if (!incident) throw new NotFoundException("La incidencia no existe.");
+      return {
+        incident: {
+          code: incident.publicCode,
+          category: incident.category,
+          sector: incident.sector?.name ?? null,
+          description: incident.description,
+          status: incident.status,
+          location: {
+            latitude: Number(incident.latitude),
+            longitude: Number(incident.longitude),
+            reference: incident.addressReference,
+            synthetic: incident.isSynthetic,
+            mappable: isWithinBaguaUrbanServiceArea({
+              latitude: Number(incident.latitude),
+              longitude: Number(incident.longitude),
+            }),
+          },
+          createdAt: incident.createdAt.toISOString(),
+          updatedAt: incident.updatedAt.toISOString(),
+          allowedTransitions: [...INCIDENT_TRANSITIONS[incident.status]],
+          history: incident.history.map((event) => ({
+            id: event.id,
+            previousStatus: event.previousStatus,
+            status: event.newStatus,
+            observation: event.observation,
+            audience: event.isPublic ? "PUBLIC" : "INTERNAL",
+            changedAt: event.changedAt.toISOString(),
+            worker: event.worker
+              ? { fullName: event.worker.fullName, role: event.worker.role.code }
+              : null,
+          })),
+        },
+      };
+    } catch (error) {
+      this.rethrowAdminIncidentError(error);
+    }
+  }
+
+  async updateAdminIncidentStatus(workerId: string, publicCode: string, input: UpdateIncidentStatusDto) {
+    this.requirePersistence();
+    try {
+      await this.prisma.db.$transaction(async (transaction) => {
+        const current = await transaction.incident.findUnique({
+          where: { publicCode },
+          select: { id: true, status: true },
+        });
+        if (!current) throw new NotFoundException("La incidencia no existe.");
+        if (!INCIDENT_TRANSITIONS[current.status].includes(input.status)) {
+          throw new ConflictException(`No se permite cambiar de ${current.status} a ${input.status}.`);
+        }
+
+        const changedAt = new Date();
+        await transaction.incident.update({
+          where: { id: current.id },
+          data: { status: input.status, updatedAt: changedAt },
+        });
+        await transaction.incidentHistory.create({
+          data: {
+            incidentId: current.id,
+            previousStatus: current.status,
+            newStatus: input.status,
+            workerId,
+            observation: input.internalObservation ?? "Cambio de estado registrado por personal municipal.",
+            isPublic: false,
+            changedAt,
+          },
+        });
+        await transaction.incidentHistory.create({
+          data: {
+            incidentId: current.id,
+            previousStatus: current.status,
+            newStatus: input.status,
+            observation: input.publicObservation,
+            isPublic: true,
+            changedAt,
+          },
+        });
+      });
+
+      return this.getAdminIncident(publicCode);
+    } catch (error) {
+      this.rethrowAdminIncidentError(error);
     }
   }
 
@@ -463,6 +642,11 @@ export class IncidentsService {
       throw new ConflictException("La categoría está vinculada a incidencias y no puede eliminarse. Puedes desactivarla.");
     }
     throw new ServiceUnavailableException("No fue posible actualizar el catálogo de categorías.");
+  }
+
+  private rethrowAdminIncidentError(error: unknown): never {
+    if (error instanceof HttpException) throw error;
+    throw new ServiceUnavailableException("No fue posible consultar o actualizar las incidencias municipales.");
   }
 
   private readPersistenceErrorCode(error: unknown) {

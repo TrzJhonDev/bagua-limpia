@@ -9,6 +9,7 @@ import type { LocationService } from "./location.service";
 type LocationControllerStub = {
   getClientConfig: () => unknown;
   search: (query: string | undefined) => Promise<unknown>;
+  reverse: (latitude: string | undefined, longitude: string | undefined) => Promise<unknown>;
 };
 
 function createController(incidents: IncidentsService, locations?: LocationControllerStub) {
@@ -17,6 +18,7 @@ function createController(incidents: IncidentsService, locations?: LocationContr
     (locations ?? {
       getClientConfig: () => ({}),
       search: async () => ({ results: [] }),
+      reverse: async () => ({ result: null }),
     }) as unknown as LocationService,
   );
 }
@@ -148,6 +150,10 @@ describe("IncidentsController", () => {
         calls.push(query);
         return { results: [] };
       },
+      reverse: async (latitude: string | undefined, longitude: string | undefined) => {
+        calls.push(`${latitude},${longitude}`);
+        return { result: { displayName: "Jirón Comercio, Bagua" } };
+      },
     };
     const citizen = {
       auth: { kind: "citizen", id: "citizen-from-session", identityVerified: false },
@@ -159,8 +165,12 @@ describe("IncidentsController", () => {
 
     expect(controller.getLocationConfig(citizen)).toEqual({ serviceArea: { approximate: true } });
     await expect(controller.searchLocations("Jirón Comercio", citizen)).resolves.toEqual({ results: [] });
-    expect(calls).toEqual(["Jirón Comercio"]);
+    await expect(controller.reverseLocation("-5.639", "-78.532", citizen)).resolves.toEqual({
+      result: { displayName: "Jirón Comercio, Bagua" },
+    });
+    expect(calls).toEqual(["Jirón Comercio", "-5.639,-78.532"]);
     expect(() => controller.getLocationConfig(worker)).toThrow(UnauthorizedException);
     expect(() => controller.searchLocations("Jirón Comercio", worker)).toThrow(UnauthorizedException);
+    expect(() => controller.reverseLocation("-5.639", "-78.532", worker)).toThrow(UnauthorizedException);
   });
 });

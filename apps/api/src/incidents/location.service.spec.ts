@@ -5,6 +5,7 @@ import { LocationService } from "./location.service";
 function createService(overrides: Record<string, string> = {}) {
   const values = {
     GEOCODING_SEARCH_URL: "https://nominatim.openstreetmap.org/search",
+    GEOCODING_REVERSE_URL: "https://nominatim.openstreetmap.org/reverse",
     MAP_TILE_URL: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
     ...overrides,
   };
@@ -72,5 +73,48 @@ describe("LocationService", () => {
       throw new Error("network down");
     };
     await expect(createService().search("Avenida Principal")).rejects.toBeInstanceOf(ServiceUnavailableException);
+  });
+
+  it("resuelve y almacena en caché una dirección de Bagua usando el mismo proveedor", async () => {
+    let calls = 0;
+    let requestedUrl = "";
+    global.fetch = async (input) => {
+      calls += 1;
+      requestedUrl = String(input);
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          display_name: "Jirón Comercio 450, Bagua, Amazonas, Perú",
+          address: { road: "Jirón Comercio", house_number: "450", neighbourhood: "Centro" },
+        }),
+      } as Response;
+    };
+    const service = createService();
+
+    const first = await service.reverse(-5.639, -78.532);
+    const second = await service.reverse(-5.639, -78.532);
+
+    expect(first).toEqual({ result: {
+      displayName: "Jirón Comercio 450, Bagua, Amazonas, Perú",
+      street: "Jirón Comercio",
+      houseNumber: "450",
+      neighborhood: "Centro",
+    } });
+    expect(second).toEqual(first);
+    expect(calls).toBe(1);
+    const requested = new URL(requestedUrl);
+    expect(requested.pathname).toBe("/reverse");
+    expect(requested.searchParams.get("lat")).toBe("-5.639");
+  });
+
+  it("no intenta geocodificar la coordenada sintética 0,0", async () => {
+    let called = false;
+    global.fetch = async () => {
+      called = true;
+      throw new Error("No debe consultar al proveedor");
+    };
+    await expect(createService().reverse(0, 0)).resolves.toEqual({ result: null });
+    expect(called).toBe(false);
   });
 });

@@ -1,9 +1,9 @@
-import { BarChart3, Map, Settings2, Tags } from "lucide-react";
+import { BarChart3, ClipboardList, Map, Settings2, Tags } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { LogoutButton } from "@/components/logout-button";
 
-type AdminSection = "dashboard" | "categories" | "settings";
+type AdminSection = "dashboard" | "incidents" | "categories" | "settings";
 type WorkerRole = "OPERATOR" | "SUPERVISOR" | "ADMIN";
 
 export function AdminNavigation({ active, role }: { active: AdminSection; role: WorkerRole }) {
@@ -15,6 +15,7 @@ export function AdminNavigation({ active, role }: { active: AdminSection; role: 
       </Link>
       <nav aria-label="Panel municipal">
         <Link className={`side-link${active === "dashboard" ? " active" : ""}`} href="/admin" aria-current={active === "dashboard" ? "page" : undefined}><BarChart3 aria-hidden="true" /> Dashboard</Link>
+        <Link className={`side-link${active === "incidents" ? " active" : ""}`} href="/admin/incidencias" aria-current={active === "incidents" ? "page" : undefined}><ClipboardList aria-hidden="true" /> Incidencias</Link>
         {role === "ADMIN" ? (
           <Link className={`side-link${active === "categories" ? " active" : ""}`} href="/admin/categorias" aria-current={active === "categories" ? "page" : undefined}><Tags aria-hidden="true" /> Categorías</Link>
         ) : null}

@@ -13,6 +13,7 @@ import {
   XCircle
 } from "lucide-react";
 import { useMemo, useState } from "react";
+import Link from "next/link";
 
 type IncidentStatus =
   | "REPORTED"
@@ -192,6 +193,10 @@ export function AdminIncidentsDashboard({
           </span>
         </div>
 
+        <Link className="button secondary compact-button" href="/admin/incidencias">
+          Abrir gestión completa
+        </Link>
+
         {summary.total === 0 ? (
           <div className="empty-results" role="status">
             <ListFilter size={24} aria-hidden="true" />
@@ -287,9 +292,7 @@ export function AdminIncidentsDashboard({
                       <td>{dateFormatter.format(new Date(incident.createdAt))}</td>
                       <td><StatusBadge status={incident.status} /></td>
                       <td>
-                        <button className="table-action" type="button" disabled title="Disponible en una fase posterior">
-                          Detalle pendiente
-                        </button>
+                        <Link className="table-action" href={`/admin/incidencias/${encodeURIComponent(incident.code)}`}>Ver detalle</Link>
                       </td>
                     </tr>
                   ))}
@@ -307,9 +310,7 @@ export function AdminIncidentsDashboard({
                   <p>{incident.category}</p>
                   <span>{incident.sector ?? "Sector no asignado"}</span>
                   <small>{dateFormatter.format(new Date(incident.createdAt))}</small>
-                  <button className="table-action" type="button" disabled title="Disponible en una fase posterior">
-                    Detalle pendiente
-                  </button>
+                  <Link className="table-action" href={`/admin/incidencias/${encodeURIComponent(incident.code)}`}>Ver detalle</Link>
                 </li>
               ))}
             </ul>
