@@ -32,6 +32,26 @@ test("genera otra clave cuando cambia el contenido", () => {
   assert.equal(sequence, 2);
 });
 
+test("incluye la fotografía en la identidad del intento sin guardar sus bytes", () => {
+  let sequence = 0;
+  const createKey = () => `key-${++sequence}`;
+  const withPhoto = {
+    ...payload,
+    photo: { name: "incidencia.jpg", size: 2048, type: "image/jpeg", lastModified: 1234 },
+  };
+  const first = beginIncidentSubmission(createIncidentSubmissionState(), withPhoto, createKey);
+  const failed = finishIncidentSubmission(first.state, false);
+  const retry = beginIncidentSubmission(failed, withPhoto, createKey);
+  const changedPhoto = beginIncidentSubmission(
+    finishIncidentSubmission(retry.state, false),
+    { ...withPhoto, photo: { ...withPhoto.photo, size: 4096 } },
+    createKey,
+  );
+
+  assert.equal(retry.key, first.key);
+  assert.notEqual(changedPhoto.key, first.key);
+});
+
 test("rechaza un segundo envío mientras el primero sigue activo", () => {
   const first = beginIncidentSubmission(createIncidentSubmissionState(), payload, () => "key-1");
   const concurrent = beginIncidentSubmission(first.state, payload, () => "key-2");

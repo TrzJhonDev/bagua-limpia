@@ -3,6 +3,7 @@
 import { AlertCircle, Clock3, RefreshCw, SearchX } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { ProtectedIncidentPhoto } from "./protected-incident-photo";
 
 type IncidentStatus =
   | "REPORTED"
@@ -27,6 +28,7 @@ type CitizenReportDetail = {
   createdAt: string;
   updatedAt: string;
   history: HistoryEvent[];
+  photo: { available: boolean };
 };
 
 const statusLabels: Record<IncidentStatus, string> = {
@@ -144,6 +146,12 @@ export function CitizenReportDetail({ code }: { code: string }) {
           <h3>Descripción del reporte</h3>
           <p>{report.description}</p>
         </div>
+        {report.photo.available ? (
+          <div className="incident-photo-panel">
+            <h3>Fotografía adjunta</h3>
+            <ProtectedIncidentPhoto endpoint={`${process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api"}/citizen/incidents/${encodeURIComponent(report.code)}/photo`} alt={`Fotografía adjunta al reporte ${report.code}`} />
+          </div>
+        ) : null}
       </section>
 
       <section className="citizen-report-history" aria-labelledby="report-history-title">

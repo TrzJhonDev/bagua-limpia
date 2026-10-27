@@ -540,3 +540,7 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--text); outline-
   .skeleton-line, .skeleton-block { animation: none !important; }
   .bagua-map-marker { transition: none !important; }
 }
+.incident-photo-panel { display: grid; gap: .75rem; margin-top: 1.25rem; }
+.incident-evidence-photo { display: block; width: min(100%, 720px); max-height: 520px; object-fit: contain; border-radius: .9rem; background: var(--surface, #fff); }
+.incident-photo-state { display: flex; align-items: center; gap: .6rem; color: var(--muted, #5d6872); }
+.incident-photo-error { color: var(--danger, #a33232); }

@@ -3,6 +3,7 @@ export type IncidentSubmissionPayload = {
   description: string;
   addressReference?: string;
   location: { latitude: number; longitude: number };
+  photo?: { name: string; size: number; type: string; lastModified: number };
 };
 
 type PendingSubmission = {
@@ -32,6 +33,7 @@ function fingerprintPayload(payload: IncidentSubmissionPayload) {
     addressReference: payload.addressReference ?? null,
     latitude: payload.location.latitude,
     longitude: payload.location.longitude,
+    photo: payload.photo ?? null,
   });
 }
 

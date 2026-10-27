@@ -50,6 +50,14 @@ export class CreateIncidentDto {
   @MaxLength(300)
   addressReference?: string;
 
+  @Transform(({ value }) => {
+    if (typeof value !== "string") return value;
+    try {
+      return JSON.parse(value);
+    } catch {
+      return value;
+    }
+  })
   @IsDefined()
   @ValidateNested()
   @Type(() => IncidentLocationDto)

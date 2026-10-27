@@ -229,6 +229,7 @@ describe("IncidentsService", () => {
         status: IncidentStatus.IN_PROGRESS,
         createdAt: "2026-10-20T15:30:00.000Z",
         updatedAt: "2026-10-21T10:15:00.000Z",
+        photo: { available: false },
         history: [
           {
             previousStatus: IncidentStatus.VERIFIED,
@@ -250,6 +251,7 @@ describe("IncidentsService", () => {
             createdAt: true,
             updatedAt: true,
             category: { select: { name: true } },
+            evidence: { select: { id: true }, take: 1 },
             history: {
               where: { isPublic: true },
               select: {

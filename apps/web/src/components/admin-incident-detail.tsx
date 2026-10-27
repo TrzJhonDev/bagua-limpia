@@ -4,6 +4,7 @@ import { AlertCircle, ArrowLeft, CheckCircle2, Clock3, LockKeyhole, MapPinned, R
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import type { Map as LeafletMap } from "leaflet";
+import { ProtectedIncidentPhoto } from "./protected-incident-photo";
 
 type IncidentStatus = "REPORTED" | "VERIFIED" | "IN_PROGRESS" | "RESOLVED" | "REJECTED" | "REOPENED";
 type HistoryEvent = {
@@ -34,6 +35,7 @@ type AdminIncident = {
   updatedAt: string;
   allowedTransitions: IncidentStatus[];
   history: HistoryEvent[];
+  photo: { available: boolean };
 };
 
 const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api";
@@ -195,6 +197,13 @@ export function AdminIncidentDetail({ code, canChangeStatus }: { code: string; c
         </div>
         {incident.location.mappable ? <AdminIncidentLocationMap incident={incident} /> : null}
       </section>
+
+      {incident.photo.available ? (
+        <section className="incident-photo-panel" aria-labelledby="admin-incident-photo-heading">
+          <h2 id="admin-incident-photo-heading">Fotografía de la incidencia</h2>
+          <ProtectedIncidentPhoto endpoint={`${apiUrl}/admin/incidents/${encodeURIComponent(incident.code)}/photo`} alt={`Fotografía adjunta a la incidencia ${incident.code}`} />
+        </section>
+      ) : null}
 
       <section className="admin-status-panel" aria-labelledby="change-status-heading">
         <div><p className="kicker">Flujo municipal</p><h2 id="change-status-heading">Cambiar estado</h2></div>

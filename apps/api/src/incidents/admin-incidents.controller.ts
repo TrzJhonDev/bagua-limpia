@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Param, Patch, Query, Req, UnauthorizedException, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Param, Patch, Query, Req, Res, StreamableFile, UnauthorizedException, UseGuards } from "@nestjs/common";
+import type { Response } from "express";
 import { UserRole } from "../generated/prisma/client";
 import { Roles } from "../auth/decorators/roles.decorator";
 import { RolesGuard } from "../auth/guards/roles.guard";
@@ -32,6 +33,19 @@ export class AdminIncidentsController {
   async detail(@Param("code") code: string) {
     const result = await this.incidents.getAdminIncident(code);
     return this.decorateLocation(result);
+  }
+
+  @Get(":code/photo")
+  async photo(@Param("code") code: string, @Res({ passthrough: true }) response: Response) {
+    const photo = await this.incidents.getAdminIncidentPhoto(code);
+    response.set({
+      "Cache-Control": "private, no-store",
+      "Content-Disposition": "inline",
+      "Content-Length": String(photo.buffer.length),
+      "Content-Type": photo.mediaType,
+      "X-Content-Type-Options": "nosniff",
+    });
+    return new StreamableFile(photo.buffer);
   }
 
   private async decorateLocation(result: Awaited<ReturnType<IncidentsService["getAdminIncident"]>>) {

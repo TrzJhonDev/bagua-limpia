@@ -7,6 +7,8 @@ import { PrismaService } from "../prisma/prisma.service";
 import type { CreateIncidentDto } from "./dto/create-incident.dto";
 import type { CreateCategoryDto, UpdateCategoryDto } from "./dto/manage-category.dto";
 import type { ListAdminIncidentsQueryDto, UpdateIncidentStatusDto } from "./dto/manage-incident.dto";
+import { prepareIncidentPhoto, type UploadedIncidentPhoto } from "./incident-photo";
+import { IncidentPhotoStorage } from "./incident-photo.storage";
 import { isSyntheticTestLocation, isWithinBaguaUrbanServiceArea } from "./location-policy";
 
 const INCIDENT_TRANSITIONS: Record<IncidentStatus, readonly IncidentStatus[]> = {
@@ -24,6 +26,7 @@ export class IncidentsService {
     private readonly prisma: PrismaService,
     private readonly crypto: AuthCryptoService,
     private readonly config: ConfigService,
+    private readonly photoStorage?: IncidentPhotoStorage,
   ) {}
 
   async listCitizenIncidents(citizenId: string) {
@@ -67,6 +70,7 @@ export class IncidentsService {
           createdAt: true,
           updatedAt: true,
           category: { select: { name: true } },
+          evidence: { select: { id: true }, take: 1 },
           history: {
             where: { isPublic: true },
             select: {
@@ -98,8 +102,25 @@ export class IncidentsService {
             observation: event.observation,
             changedAt: event.changedAt.toISOString(),
           })),
+          photo: { available: (report.evidence?.length ?? 0) > 0 },
         },
       };
+    } catch (error) {
+      this.rethrowCitizenReportsUnavailable(error);
+    }
+  }
+
+  async getCitizenIncidentPhoto(citizenId: string, publicCode: string) {
+    this.requirePersistence();
+    try {
+      const incident = await this.prisma.db.incident.findFirst({
+        where: { citizenId, publicCode },
+        select: { evidence: { select: { objectKey: true, mediaType: true }, take: 1 } },
+      });
+      const evidence = incident?.evidence[0];
+      if (!evidence) throw new NotFoundException("La fotografía no existe o no está disponible para esta cuenta.");
+      if (!this.photoStorage) throw new ServiceUnavailableException("El almacenamiento de fotografías no está configurado.");
+      return { buffer: await this.photoStorage.read(evidence.objectKey), mediaType: evidence.mediaType };
     } catch (error) {
       this.rethrowCitizenReportsUnavailable(error);
     }
@@ -252,6 +273,7 @@ export class IncidentsService {
           createdAt: true,
           updatedAt: true,
           category: { select: { id: true, name: true } },
+          evidence: { select: { id: true }, take: 1 },
           sector: { select: { name: true } },
           history: {
             select: {
@@ -288,6 +310,7 @@ export class IncidentsService {
           createdAt: incident.createdAt.toISOString(),
           updatedAt: incident.updatedAt.toISOString(),
           allowedTransitions: [...INCIDENT_TRANSITIONS[incident.status]],
+          photo: { available: (incident.evidence?.length ?? 0) > 0 },
           history: incident.history.map((event) => ({
             id: event.id,
             previousStatus: event.previousStatus,
@@ -301,6 +324,22 @@ export class IncidentsService {
           })),
         },
       };
+    } catch (error) {
+      this.rethrowAdminIncidentError(error);
+    }
+  }
+
+  async getAdminIncidentPhoto(publicCode: string) {
+    this.requirePersistence();
+    try {
+      const incident = await this.prisma.db.incident.findUnique({
+        where: { publicCode },
+        select: { evidence: { select: { objectKey: true, mediaType: true }, take: 1 } },
+      });
+      const evidence = incident?.evidence[0];
+      if (!evidence) throw new NotFoundException("La fotografía no está disponible.");
+      if (!this.photoStorage) throw new ServiceUnavailableException("El almacenamiento de fotografías no está configurado.");
+      return { buffer: await this.photoStorage.read(evidence.objectKey), mediaType: evidence.mediaType };
     } catch (error) {
       this.rethrowAdminIncidentError(error);
     }
@@ -459,13 +498,14 @@ export class IncidentsService {
     }
   }
 
-  async create(citizenId: string, idempotencyKey: string, input: CreateIncidentDto) {
+  async create(citizenId: string, idempotencyKey: string, input: CreateIncidentDto, upload?: UploadedIncidentPhoto) {
     this.requirePersistence();
     await this.requireLocalSandbox(citizenId);
     if (!isSyntheticTestLocation(input.location) && !isWithinBaguaUrbanServiceArea(input.location)) {
       throw new BadRequestException("La ubicación debe estar dentro de la zona urbana de servicio de Bagua Chica.");
     }
 
+    const photo = prepareIncidentPhoto(upload);
     const idempotencyKeyHash = this.crypto.protectIdempotencyKey(idempotencyKey);
     const requestFingerprint = createHash("sha256")
       .update(
@@ -475,13 +515,33 @@ export class IncidentsService {
           addressReference: input.addressReference ?? null,
           latitude: input.location.latitude,
           longitude: input.location.longitude,
+          ...(photo ? { photoSha256: photo.sha256 } : {}),
         }),
       )
       .digest("hex");
     const ttlHours = Number(this.config.get<string>("INCIDENT_IDEMPOTENCY_TTL_HOURS", "24"));
+    let storedObjectKey: string | null = null;
 
     try {
-      const incident = await this.prisma.db.$transaction(async (transaction) => {
+      if (photo) {
+        const priorRequest = await this.prisma.db.incidentSubmissionRequest.findUnique({
+          where: { citizenId_idempotencyKeyHash: { citizenId, idempotencyKeyHash } },
+          select: {
+            requestFingerprint: true,
+            incident: { select: { publicCode: true, status: true, createdAt: true } },
+          },
+        });
+        if (priorRequest) {
+          if (priorRequest.requestFingerprint !== requestFingerprint) {
+            throw new ConflictException("La clave de idempotencia ya fue utilizada con otros datos.");
+          }
+          return this.toCreatedIncidentResponse(priorRequest.incident);
+        }
+        if (!this.photoStorage) throw new ServiceUnavailableException("El almacenamiento de fotografías no está configurado.");
+        storedObjectKey = (await this.photoStorage.save(photo)).objectKey;
+      }
+
+      const result = await this.prisma.db.$transaction(async (transaction) => {
         const priorRequest = await transaction.incidentSubmissionRequest.findUnique({
           where: {
             citizenId_idempotencyKeyHash: { citizenId, idempotencyKeyHash },
@@ -497,7 +557,7 @@ export class IncidentsService {
           if (priorRequest.requestFingerprint !== requestFingerprint) {
             throw new ConflictException("La clave de idempotencia ya fue utilizada con otros datos.");
           }
-          return priorRequest.incident;
+          return { incident: priorRequest.incident, created: false };
         }
 
         const category = await transaction.category.findUnique({
@@ -527,6 +587,16 @@ export class IncidentsService {
                 isPublic: true,
               },
             },
+            ...(photo && storedObjectKey ? {
+              evidence: {
+                create: {
+                  objectKey: storedObjectKey,
+                  mediaType: photo.mediaType,
+                  byteSize: BigInt(photo.byteSize),
+                  sha256: photo.sha256,
+                },
+              },
+            } : {}),
           },
           select: {
             id: true,
@@ -544,21 +614,32 @@ export class IncidentsService {
             expiresAt: new Date(Date.now() + ttlHours * 60 * 60 * 1000),
           },
         });
-        return created;
+        return { incident: created, created: true };
       });
 
-      return {
-        incident: {
-          code: incident.publicCode,
-          status: incident.status,
-          createdAt: incident.createdAt.toISOString(),
-          localSandbox: true,
-        },
-      };
+      if (!result.created && storedObjectKey && this.photoStorage) {
+        await this.photoStorage.remove(storedObjectKey);
+        storedObjectKey = null;
+      }
+      return this.toCreatedIncidentResponse(result.incident);
     } catch (error) {
+      if (storedObjectKey && this.photoStorage) {
+        await this.photoStorage.remove(storedObjectKey).catch(() => undefined);
+      }
       if (error instanceof HttpException) throw error;
       throw new ServiceUnavailableException("No fue posible guardar la incidencia en la base local de pruebas.");
     }
+  }
+
+  private toCreatedIncidentResponse(incident: { publicCode: string; status: IncidentStatus; createdAt: Date }) {
+    return {
+      incident: {
+        code: incident.publicCode,
+        status: incident.status,
+        createdAt: incident.createdAt.toISOString(),
+        localSandbox: true,
+      },
+    };
   }
 
   private async requireLocalSandbox(citizenId: string) {

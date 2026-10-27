@@ -7,6 +7,7 @@ import { beginIncidentSubmission, createIncidentSubmissionState, finishIncidentS
 import type { IncidentLocation, LocationSelection, LocationSource } from "./location-selection-state";
 
 const permittedPhotoTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
+const maxPhotoBytes = 5 * 1024 * 1024;
 
 type IncidentCategory = {
   id: string;
@@ -23,6 +24,7 @@ type LocalPhoto = {
   id: string;
   name: string;
   previewUrl: string;
+  file: File;
 };
 
 export function CitizenIncidentForm() {
@@ -111,27 +113,28 @@ export function CitizenIncidentForm() {
 
   function addPhotos(files: FileList | null) {
     if (!files?.length) return;
-
-    const validFiles = Array.from(files).filter((file) => permittedPhotoTypes.has(file.type));
-    const rejectedFiles = files.length - validFiles.length;
-
-    if (rejectedFiles > 0) {
-      setPhotoError("Solo puedes previsualizar fotografías JPG, PNG o WEBP.");
-    } else {
-      setPhotoError("");
+    const file = files.item(0);
+    if (!file) return;
+    if (files.length > 1) {
+      setPhotoError("Solo puedes adjuntar una fotografía por incidencia.");
+      return;
     }
-
-    const newPhotos = validFiles.map((file) => {
-      const previewUrl = URL.createObjectURL(file);
-      previewUrls.current.add(previewUrl);
-      return {
-        id: `${file.name}-${file.lastModified}-${previewUrl}`,
-        name: file.name,
-        previewUrl,
-      };
+    if (!permittedPhotoTypes.has(file.type)) {
+      setPhotoError("La fotografía debe ser JPG, PNG o WEBP.");
+      return;
+    }
+    if (file.size > maxPhotoBytes) {
+      setPhotoError("La fotografía no puede superar los 5 MB.");
+      return;
+    }
+    photos.forEach((photo) => {
+      URL.revokeObjectURL(photo.previewUrl);
+      previewUrls.current.delete(photo.previewUrl);
     });
-
-    setPhotos((current) => [...current, ...newPhotos]);
+    const previewUrl = URL.createObjectURL(file);
+    previewUrls.current.add(previewUrl);
+    setPhotos([{ id: `${file.name}-${file.lastModified}-${previewUrl}`, name: file.name, previewUrl, file }]);
+    setPhotoError("");
     setFormMessage("");
     if (photoInput.current) photoInput.current.value = "";
   }
@@ -181,6 +184,7 @@ export function CitizenIncidentForm() {
       description: description.trim(),
       addressReference: reference.trim() || undefined,
       location,
+      ...(photos[0] ? { photo: { name: photos[0].file.name, size: photos[0].file.size, type: photos[0].file.type, lastModified: photos[0].file.lastModified } } : {}),
     };
     const attempt = beginIncidentSubmission(submissionState.current, payload, () => crypto.randomUUID());
     if (!attempt.accepted || !attempt.key) return;
@@ -190,14 +194,19 @@ export function CitizenIncidentForm() {
     let confirmed = false;
     try {
       const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api";
+      const formData = new FormData();
+      formData.set("categoryId", payload.categoryId);
+      formData.set("description", payload.description);
+      if (payload.addressReference) formData.set("addressReference", payload.addressReference);
+      formData.set("location", JSON.stringify(payload.location));
+      if (photos[0]) formData.set("photo", photos[0].file, photos[0].file.name);
       const response = await fetch(`${apiUrl}/citizen/incidents`, {
         method: "POST",
         credentials: "include",
         headers: {
-          "content-type": "application/json",
           "idempotency-key": attempt.key,
         },
-        body: JSON.stringify(payload),
+        body: formData,
       });
       const body = (await response.json().catch(() => ({}))) as {
         incident?: { code: string; localSandbox: boolean };
@@ -324,7 +333,7 @@ export function CitizenIncidentForm() {
         <div className="photo-section-heading">
           <div>
             <h2 id="photos-heading">Fotografías</h2>
-            <p>Opcionales. Solo se previsualizan en este dispositivo y todavía no se envían.</p>
+            <p>Opcional. Puedes adjuntar una fotografía que ayude a identificar la incidencia.</p>
           </div>
           <span className="photo-type-note">JPG, PNG o WEBP</span>
         </div>
@@ -334,15 +343,14 @@ export function CitizenIncidentForm() {
           id="incident-photos"
           type="file"
           accept="image/jpeg,image/png,image/webp"
-          multiple
           onChange={(event) => addPhotos(event.target.files)}
           aria-describedby="incident-photo-help"
         />
         <div className="upload-box">
           <Camera aria-hidden="true" />
           <div>
-            <strong>Añadir fotografías</strong>
-            <span id="incident-photo-help">Selecciona imágenes desde el dispositivo.</span>
+            <strong>Añadir fotografía</strong>
+            <span id="incident-photo-help">Una imagen JPG, PNG o WEBP de hasta 5 MB.</span>
           </div>
           <button className="small-button" type="button" onClick={() => photoInput.current?.click()}>
             Seleccionar
@@ -354,9 +362,7 @@ export function CitizenIncidentForm() {
           </p>
         ) : null}
         <p className="selection-status" aria-live="polite">
-          {photos.length
-            ? `${photos.length} fotografía${photos.length === 1 ? "" : "s"} seleccionada${photos.length === 1 ? "" : "s"}.`
-            : "No has seleccionado fotografías."}
+          {photos.length ? "1 fotografía seleccionada." : "No has seleccionado una fotografía."}
         </p>
         {photos.length ? (
           <ul className="photo-preview-list" aria-label="Fotografías seleccionadas">
@@ -395,7 +401,7 @@ export function CitizenIncidentForm() {
       </button>
       <p id="incident-form-status" className="form-feedback" role="status" aria-live="polite">
         {formMessage ||
-          "Este formulario solo guardará datos cuando la API esté configurada explícitamente en modo local de pruebas. Las fotografías no se envían."}
+          "Este formulario solo guardará datos cuando la API esté configurada explícitamente en modo local de pruebas."}
       </p>
     </form>
   );

@@ -17,3 +17,4 @@ __pycache__/
 storage/
 .agents/
 /scripts/reset-local-admin-password.local.ps1
+/apps/api/.data/incident-photos/
