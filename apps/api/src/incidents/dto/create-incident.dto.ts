@@ -1,4 +1,4 @@
-import { Transform, Type } from "class-transformer";
+import { plainToInstance, Transform, Type } from "class-transformer";
 import {
   IsDefined,
   IsNumber,
@@ -51,11 +51,19 @@ export class CreateIncidentDto {
   addressReference?: string;
 
   @Transform(({ value }) => {
-    if (typeof value !== "string") return value;
+    let normalized = value;
+    if (typeof value === "string") {
+      try {
+        normalized = JSON.parse(value);
+      } catch {
+        return value;
+      }
+    }
+    if (normalized instanceof IncidentLocationDto) return normalized;
     try {
-      return JSON.parse(value);
+      return plainToInstance(IncidentLocationDto, normalized);
     } catch {
-      return value;
+      return normalized;
     }
   })
   @IsDefined()
