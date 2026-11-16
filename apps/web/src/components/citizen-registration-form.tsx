@@ -73,19 +73,29 @@ export function CitizenRegistrationForm({ onHaveAccount }: { onHaveAccount: () =
     <form className="access-form" onSubmit={(event) => void submit(event)} noValidate aria-busy={pending}>
       <p className="field-help">Validaremos tu DNI y elegirás un PIN de 6 números para ingresar después.</p>
 
-      <label htmlFor="register-dni">DNI</label>
-      <input id="register-dni" inputMode="numeric" autoComplete="off" maxLength={8} value={dni} onChange={(event) => setDni(event.target.value.replace(/\D/g, ""))} placeholder="8 dígitos" disabled={pending} />
-
-      <label htmlFor="register-check-digit">Dígito verificador</label>
-      <input id="register-check-digit" autoComplete="off" maxLength={1} value={checkDigit} onChange={(event) => setCheckDigit(event.target.value.replace(/[^0-9A-Za-z]/g, "").toUpperCase())} aria-describedby="register-check-digit-help" disabled={pending} />
+      <div className="field-row">
+        <div>
+          <label htmlFor="register-dni">DNI</label>
+          <input id="register-dni" inputMode="numeric" autoComplete="off" maxLength={8} value={dni} onChange={(event) => setDni(event.target.value.replace(/\D/g, ""))} placeholder="8 dígitos" disabled={pending} />
+        </div>
+        <div>
+          <label htmlFor="register-check-digit">Dígito verificador</label>
+          <input id="register-check-digit" autoComplete="off" maxLength={1} value={checkDigit} onChange={(event) => setCheckDigit(event.target.value.replace(/[^0-9A-Za-z]/g, "").toUpperCase())} aria-describedby="register-check-digit-help" disabled={pending} />
+        </div>
+      </div>
       <span id="register-check-digit-help" className="field-help">Es el número (o la letra) pequeño que aparece después del guion, junto a tu número de DNI.</span>
 
-      <label htmlFor="register-pin">Elige un PIN de 6 números</label>
-      <input id="register-pin" type="password" inputMode="numeric" autoComplete="new-password" maxLength={6} value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, ""))} aria-describedby="register-pin-help" disabled={pending} />
+      <div className="field-row">
+        <div>
+          <label htmlFor="register-pin">PIN de 6 números</label>
+          <input id="register-pin" type="password" inputMode="numeric" autoComplete="new-password" maxLength={6} value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, ""))} aria-describedby="register-pin-help" disabled={pending} />
+        </div>
+        <div>
+          <label htmlFor="register-pin-confirm">Repite tu PIN</label>
+          <input id="register-pin-confirm" type="password" inputMode="numeric" autoComplete="new-password" maxLength={6} value={pinConfirm} onChange={(event) => setPinConfirm(event.target.value.replace(/\D/g, ""))} disabled={pending} />
+        </div>
+      </div>
       <span id="register-pin-help" className="field-help">No uses números repetidos o seguidos, ni partes de tu DNI.</span>
-
-      <label htmlFor="register-pin-confirm">Repite tu PIN</label>
-      <input id="register-pin-confirm" type="password" inputMode="numeric" autoComplete="new-password" maxLength={6} value={pinConfirm} onChange={(event) => setPinConfirm(event.target.value.replace(/\D/g, ""))} disabled={pending} />
 
       {documents ? (
         <LegalConsent documents={documents} acceptedKeys={acceptedKeys} onToggle={(key) => setAcceptedKeys((current) => toggleKey(current, key))} disabled={pending} />
