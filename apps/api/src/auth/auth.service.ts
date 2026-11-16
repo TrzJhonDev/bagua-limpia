@@ -17,10 +17,15 @@ export class AuthService {
     private readonly config: ConfigService,
   ) {}
 
-  async citizenLogin(dni: string, remoteAddress: string) {
-    if (this.config.get<string>("NODE_ENV") === "production") {
+  // El ciudadano ingresa con DNI + PIN. La cuenta solo existe si antes se validó el DNI y se aceptaron los términos.
+  async citizenLogin(dni: string, pin: string, remoteAddress: string) {
+    // Mientras no exista la validación oficial (RENIEC), el acceso ciudadano es solo de desarrollo.
+    if (
+      this.config.get<string>("NODE_ENV") === "production" &&
+      this.config.get<string>("IDENTITY_VERIFICATION_PROVIDER") !== "reniec-pide"
+    ) {
       throw new ServiceUnavailableException(
-        "El acceso ciudadano por DNI está disponible únicamente en el entorno local de desarrollo.",
+        "El acceso ciudadano está disponible únicamente en el entorno local de desarrollo hasta que se habilite la validación oficial de identidad.",
       );
     }
 
@@ -28,15 +33,21 @@ export class AuthService {
     const ipHash = this.crypto.protectIdentifier(remoteAddress);
     await this.rateLimit.check(AuthScope.CITIZEN, identifierHash, ipHash);
 
-    const citizen = await this.prisma.db.citizen.upsert({
+    const citizen = await this.prisma.db.citizen.findUnique({
       where: { dniHash: identifierHash },
-      update: { lastActivityAt: new Date() },
-      create: { dniHash: identifierHash, lastActivityAt: new Date() },
-      select: { id: true },
+      select: { id: true, pinHash: true, identityVerifiedAt: true },
     });
+    // Se verifica siempre (con un hash falso si no hay cuenta) para que el tiempo de respuesta no revele si existe.
+    const pinIsValid = await this.crypto.verifyPin(citizen?.pinHash, dni, pin);
+    if (!citizen || !citizen.pinHash || !pinIsValid) {
+      await this.rateLimit.record(AuthScope.CITIZEN, identifierHash, ipHash, false);
+      throw new UnauthorizedException("DNI o PIN incorrectos.");
+    }
+
+    await this.prisma.db.citizen.update({ where: { id: citizen.id }, data: { lastActivityAt: new Date() } });
     await this.rateLimit.record(AuthScope.CITIZEN, identifierHash, ipHash, true);
 
-    const principal: AuthPrincipal = { kind: "citizen", id: citizen.id, identityVerified: false };
+    const principal: AuthPrincipal = { kind: "citizen", id: citizen.id, identityVerified: Boolean(citizen.identityVerifiedAt) };
     return { principal, ...(await this.sessions.create(principal)) };
   }
 

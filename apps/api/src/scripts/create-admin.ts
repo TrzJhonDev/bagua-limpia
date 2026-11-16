@@ -1,10 +1,10 @@
 import { createHmac } from "node:crypto";
 import { resolve } from "node:path";
-import { PrismaMariaDb } from "@prisma/adapter-mariadb";
+import { createDatabaseAdapter } from "../prisma/database-adapter";
 import { argon2id, hash } from "argon2";
 import { config as loadEnvironment } from "dotenv";
 import { PrismaClient, UserRole } from "../generated/prisma/client";
-import { assertLocalDevelopmentDatabase } from "./local-development-database";
+import { assertDevelopmentDatabase, developmentDatabaseOptionsFromEnvironment } from "../config/development-database";
 
 loadEnvironment({ path: resolve(process.cwd(), "../../.env") });
 
@@ -14,14 +14,29 @@ function required(name: string) {
   return value;
 }
 
+const ROLE_LABELS: Record<UserRole, string> = {
+  [UserRole.ADMIN]: "Administrador",
+  [UserRole.SUPERVISOR]: "Supervisor",
+  [UserRole.OPERATOR]: "Operario",
+};
+
+function parseRole(value: string | undefined) {
+  const normalized = (value ?? "ADMIN").trim().toUpperCase();
+  if (!Object.values(UserRole).includes(normalized as UserRole)) {
+    throw new Error("El rol debe ser ADMIN, SUPERVISOR u OPERATOR.");
+  }
+  return normalized as UserRole;
+}
+
 async function main() {
   const dni = required("BOOTSTRAP_ADMIN_DNI");
   const fullName = required("BOOTSTRAP_ADMIN_NAME");
   const password = required("BOOTSTRAP_ADMIN_PASSWORD");
   const hmacSecret = required("AUTH_HMAC_SECRET");
   const connectionString = required("DATABASE_URL");
+  const roleCode = parseRole(process.env.BOOTSTRAP_ADMIN_ROLE);
 
-  assertLocalDevelopmentDatabase(process.env.NODE_ENV, connectionString);
+  assertDevelopmentDatabase(process.env.NODE_ENV, connectionString, developmentDatabaseOptionsFromEnvironment());
 
   if (!/^\d{8}$/.test(dni)) throw new Error("El DNI debe tener exactamente 8 dígitos.");
   if (fullName.length < 3 || fullName.length > 160) throw new Error("El nombre no es válido.");
@@ -29,7 +44,7 @@ async function main() {
     throw new Error("La contraseña debe tener entre 12 y 128 caracteres.");
   }
 
-  const adapter = new PrismaMariaDb(connectionString);
+  const adapter = createDatabaseAdapter(connectionString);
   const prisma = new PrismaClient({ adapter });
   try {
     const dniHash = createHmac("sha256", hmacSecret).update(dni).digest("hex");
@@ -51,8 +66,8 @@ async function main() {
       }
     }
 
-    const role = await prisma.role.findUnique({ where: { code: UserRole.ADMIN }, select: { id: true } });
-    if (!role) throw new Error("No existe el rol ADMIN. Ejecuta primero las migraciones.");
+    const role = await prisma.role.findUnique({ where: { code: roleCode }, select: { id: true } });
+    if (!role) throw new Error(`No existe el rol ${roleCode}. Ejecuta primero las migraciones.`);
 
     const passwordHash = await hash(password, {
       type: argon2id,
@@ -77,11 +92,11 @@ async function main() {
           eventType: "AUTH_LOCAL_ADMIN_BOOTSTRAPPED",
           objectType: "worker",
           objectId: worker.id,
-          metadata: { source: "local_cli", synthetic: true },
+          metadata: { source: "local_cli", synthetic: true, role: roleCode },
         },
       }),
     ]);
-    console.log("Administrador sintético local preparado correctamente. No se mostraron credenciales.");
+    console.log(`Cuenta sintética local (${ROLE_LABELS[roleCode]}) preparada correctamente. No se mostraron credenciales.`);
   } finally {
     await prisma.$disconnect();
   }

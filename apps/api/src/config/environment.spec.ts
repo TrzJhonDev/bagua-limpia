@@ -7,7 +7,7 @@ describe("validateEnvironment", () => {
     const result = validateEnvironment(authEnvironment);
 
     expect(result.DATABASE_ENABLED).toBe("false");
-    expect(result.DIRECT_URL).toContain("localhost:3306/bagua_limpia_dev");
+    expect(result.DIRECT_URL).toContain("localhost:5432/bagua_limpia_dev");
     expect(result.INCIDENT_CREATION_ENABLED).toBe("false");
     expect(result.INCIDENT_CREATION_MODE).toBe("disabled");
     expect(result.INCIDENT_LOCAL_SANDBOX_CITIZEN_IDS).toBe("");
@@ -19,7 +19,7 @@ describe("validateEnvironment", () => {
     const result = validateEnvironment({
       DATABASE_ENABLED: "false",
       ...authEnvironment,
-      DATABASE_URL: "mysql://bagua_limpia_dev:change_me@localhost:3306/bagua_limpia_dev",
+      DATABASE_URL: "postgresql://bagua_limpia_dev:change_me@localhost:5432/bagua_limpia_dev",
     });
 
     expect(result.DATABASE_URL).toContain("bagua_limpia_dev");
@@ -30,8 +30,8 @@ describe("validateEnvironment", () => {
       validateEnvironment({
         DATABASE_ENABLED: "true",
         ...authEnvironment,
-        DATABASE_URL: "mysql://bagua_limpia_dev:change_me@localhost:3306/bagua_limpia_dev",
-        DIRECT_URL: "mysql://bagua_limpia_dev:change_me@localhost:3306/bagua_limpia_dev",
+        DATABASE_URL: "postgresql://bagua_limpia_dev:change_me@localhost:5432/bagua_limpia_dev",
+        DIRECT_URL: "postgresql://bagua_limpia_dev:change_me@localhost:5432/bagua_limpia_dev",
       }),
     ).toThrow("credenciales reales");
   });
@@ -56,13 +56,29 @@ describe("validateEnvironment", () => {
     expect(result.INCIDENT_LOCAL_SANDBOX_CITIZEN_IDS).toBe("34ac39ce-6d95-4d2d-a323-b8ac2a6f3a0e");
   });
 
-  it("rechaza un protocolo distinto de MySQL", () => {
+  it("rechaza un protocolo distinto de PostgreSQL", () => {
     expect(() => validateEnvironment({
       DATABASE_ENABLED: "true",
       ...authEnvironment,
-      DATABASE_URL: "postgresql://user:secret@db.example.com/app",
-      DIRECT_URL: "postgresql://user:secret@db.example.com/app",
-    })).toThrow("mysql:");
+      DATABASE_URL: "mysql://user:secret@db.example.com/app",
+      DIRECT_URL: "mysql://user:secret@db.example.com/app",
+    })).toThrow("postgresql:");
+  });
+
+  it("acepta direcciones de Neon y no permite autorizar la base remota de desarrollo en producción", () => {
+    const neon = "postgresql://user:secret@ep-x-pooler.sa-east-1.aws.neon.tech/bagua_limpia_dev?sslmode=require&channel_binding=require";
+    const result = validateEnvironment({
+      DATABASE_ENABLED: "true",
+      ...authEnvironment,
+      DATABASE_URL: neon,
+      DIRECT_URL: neon.replace("-pooler", ""),
+      DEVELOPMENT_DATABASE_ALLOW_REMOTE: "true",
+    });
+    expect(result.DEVELOPMENT_DATABASE_ALLOW_REMOTE).toBe("true");
+    expect(validateEnvironment({ ...authEnvironment }).DEVELOPMENT_DATABASE_ALLOW_REMOTE).toBe("false");
+
+    expect(() => validateEnvironment({ ...authEnvironment, NODE_ENV: "production", DEVELOPMENT_DATABASE_ALLOW_REMOTE: "true" })).toThrow("production");
+    expect(() => validateEnvironment({ ...authEnvironment, DEVELOPMENT_DATABASE_ALLOW_REMOTE: "si" })).toThrow("true o false");
   });
 
   it("exige un secreto HMAC robusto", () => {

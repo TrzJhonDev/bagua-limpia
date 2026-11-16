@@ -20,6 +20,6 @@ import { SessionService } from "./session.service";
     CitizenSessionGuard,
     RolesGuard,
   ],
-  exports: [AuthCryptoService, SessionService, WorkerSessionGuard, CitizenSessionGuard, RolesGuard],
+  exports: [AuthCryptoService, AuthRateLimitService, SessionService, WorkerSessionGuard, CitizenSessionGuard, RolesGuard],
 })
 export class AuthModule {}

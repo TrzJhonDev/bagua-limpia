@@ -37,7 +37,7 @@ function createConfig(overrides: Record<string, string> = {}) {
     INCIDENT_CREATION_MODE: "disabled",
     INCIDENT_LOCAL_SANDBOX_CITIZEN_IDS: "",
     INCIDENT_IDEMPOTENCY_TTL_HOURS: "24",
-    DATABASE_URL: "mysql://synthetic:synthetic@localhost:3306/bagua_limpia_dev",
+    DATABASE_URL: "postgresql://synthetic:synthetic@localhost:5432/bagua_limpia_dev",
     ...overrides,
   };
   return {
@@ -92,7 +92,6 @@ function createCreationSubject(
   const queryTarget = resolvedMock([
     {
       databaseName: options.connectedDatabase ?? "bagua_limpia_dev",
-      port: 3306,
     },
   ]);
   const findCategory = resolvedMock(options.category === undefined ? { id: categoryId, active: true } : options.category);
@@ -322,8 +321,27 @@ describe("IncidentsService", () => {
 
     await expect(subject.service.getLocalSandboxAvailability(citizenId)).resolves.toEqual({
       localSandboxAvailable: true,
+      creationAvailable: true,
+      synthetic: true,
+      requiresIdentityVerification: false,
+      requiresTermsAcceptance: false,
     });
     expect(subject.queryTarget.calls).toHaveLength(1);
+  });
+
+  it("una base remota de desarrollo (Neon) solo se admite con la autorización expresa", async () => {
+    const neon = "postgresql://synthetic:synthetic@ep-x-pooler.sa-east-1.aws.neon.tech/bagua_limpia_dev?sslmode=require";
+    const unauthorized = createCreationSubject({ config: { DATABASE_URL: neon } });
+    const authorized = createCreationSubject({ config: { DATABASE_URL: neon, DEVELOPMENT_DATABASE_ALLOW_REMOTE: "true" } });
+    const otherDatabase = createCreationSubject({
+      config: { DATABASE_URL: neon.replace("bagua_limpia_dev", "neondb"), DEVELOPMENT_DATABASE_ALLOW_REMOTE: "true" },
+    });
+
+    await expect(unauthorized.service.getLocalSandboxAvailability(citizenId)).resolves.toMatchObject({ localSandboxAvailable: false });
+    expect(unauthorized.queryTarget.calls).toHaveLength(0);
+    await expect(authorized.service.getLocalSandboxAvailability(citizenId)).resolves.toMatchObject({ localSandboxAvailable: true });
+    expect(authorized.queryTarget.calls).toHaveLength(1);
+    await expect(otherDatabase.service.getLocalSandboxAvailability(citizenId)).resolves.toMatchObject({ localSandboxAvailable: false });
   });
 
   it("oculta el sandbox en producción y para ciudadanos no autorizados", async () => {
@@ -336,11 +354,13 @@ describe("IncidentsService", () => {
       },
     });
 
-    await expect(production.service.getLocalSandboxAvailability(citizenId)).resolves.toEqual({
+    await expect(production.service.getLocalSandboxAvailability(citizenId)).resolves.toMatchObject({
       localSandboxAvailable: false,
+      creationAvailable: false,
     });
-    await expect(unauthorized.service.getLocalSandboxAvailability(citizenId)).resolves.toEqual({
+    await expect(unauthorized.service.getLocalSandboxAvailability(citizenId)).resolves.toMatchObject({
       localSandboxAvailable: false,
+      creationAvailable: false,
     });
     expect(production.queryTarget.calls).toHaveLength(0);
     expect(unauthorized.queryTarget.calls).toHaveLength(0);
@@ -368,7 +388,7 @@ describe("IncidentsService", () => {
   it("rechaza una URL remota o una base conectada distinta", async () => {
     const remote = createCreationSubject({
       config: {
-        DATABASE_URL: "mysql://synthetic:synthetic@db.example.test:3306/bagua_limpia_dev",
+        DATABASE_URL: "postgresql://synthetic:synthetic@db.example.test:5432/bagua_limpia_dev",
       },
     });
     const otherDatabase = createCreationSubject({
@@ -430,6 +450,7 @@ describe("IncidentsService", () => {
         status: IncidentStatus.REPORTED,
         createdAt: "2026-10-22T10:00:00.000Z",
         localSandbox: true,
+        synthetic: true,
       },
     });
     expect(subject.transactionCalls).toHaveLength(1);
@@ -481,6 +502,7 @@ describe("IncidentsService", () => {
         status: IncidentStatus.REPORTED,
         createdAt: "2026-10-22T09:00:00.000Z",
         localSandbox: true,
+        synthetic: true,
       },
     });
     expect(subject.createIncident.calls).toHaveLength(0);
@@ -549,6 +571,7 @@ describe("IncidentsService", () => {
 
     await expect(service.getAdminDashboardSummary()).resolves.toEqual({
       total: 2,
+      pendingConfirmation: 0,
       byStatus: [
         { status: IncidentStatus.REPORTED, count: 1 },
         { status: IncidentStatus.VERIFIED, count: 0 },

@@ -74,7 +74,7 @@ export class SessionService {
       };
     }
     if (session.principalType === PrincipalType.CITIZEN && session.citizen) {
-      return { kind: "citizen", id: session.citizen.id, identityVerified: false };
+      return { kind: "citizen", id: session.citizen.id, identityVerified: Boolean(session.citizen.identityVerifiedAt) };
     }
     return null;
   }

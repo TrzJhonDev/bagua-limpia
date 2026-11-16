@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Camera, Trash2 } from "lucide-react";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { CitizenLocationPicker } from "./citizen-location-picker";
@@ -37,6 +38,8 @@ export function CitizenIncidentForm() {
   const [location, setLocation] = useState<IncidentLocation | null>(null);
   const [locationSource, setLocationSource] = useState<LocationSource | null>(null);
   const [localSandboxAvailable, setLocalSandboxAvailable] = useState(false);
+  const [needsVerification, setNeedsVerification] = useState(false);
+  const [needsTerms, setNeedsTerms] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [photos, setPhotos] = useState<LocalPhoto[]>([]);
   const [errors, setErrors] = useState<FormErrors>({});
@@ -82,8 +85,12 @@ export function CitizenIncidentForm() {
         });
         const body = (await response.json().catch(() => ({}))) as {
           localSandboxAvailable?: boolean;
+          requiresIdentityVerification?: boolean;
+          requiresTermsAcceptance?: boolean;
         };
         setLocalSandboxAvailable(response.ok && body.localSandboxAvailable === true);
+        setNeedsVerification(response.ok && body.requiresIdentityVerification === true);
+        setNeedsTerms(response.ok && body.requiresTermsAcceptance === true);
       } catch {
         if (!controller.signal.aborted) setLocalSandboxAvailable(false);
       }
@@ -209,15 +216,17 @@ export function CitizenIncidentForm() {
         body: formData,
       });
       const body = (await response.json().catch(() => ({}))) as {
-        incident?: { code: string; localSandbox: boolean };
+        incident?: { code: string; localSandbox: boolean; synthetic?: boolean };
         message?: string;
       };
-      if (!response.ok || !body.incident?.localSandbox) {
+      if (!response.ok || !body.incident) {
         throw new Error(body.message ?? "No fue posible guardar la incidencia de prueba.");
       }
 
       confirmed = true;
-      setFormMessage(`Incidencia ${body.incident.code} guardada solo en la base local de pruebas. No fue enviada al municipio.`);
+      setFormMessage(body.incident.synthetic === false
+        ? `Incidencia ${body.incident.code} registrada. Puedes seguir su estado en «Mis reportes».`
+        : `Incidencia ${body.incident.code} guardada solo en la base local de pruebas. No fue enviada al municipio.`);
       setCategory("");
       setDescription("");
       setReference("");
@@ -240,6 +249,16 @@ export function CitizenIncidentForm() {
 
   return (
     <form className="report-form" noValidate onSubmit={(event) => void submitIncident(event)} aria-describedby="incident-form-status">
+      {needsTerms ? (
+        <p className="identity-simulated" role="note">
+          <span>Los términos y el aviso de privacidad cambiaron. Para registrar incidencias, <Link className="text-link" href="/ciudadano/terminos">léelos y acéptalos</Link>.</span>
+        </p>
+      ) : null}
+      {needsVerification ? (
+        <p className="identity-simulated" role="note">
+          <span>Para registrar incidencias primero debes <Link className="text-link" href="/ciudadano/identidad">validar tu DNI</Link>.</span>
+        </p>
+      ) : null}
       <div className="required-legend">
         <span aria-hidden="true">*</span> Campos obligatorios
       </div>

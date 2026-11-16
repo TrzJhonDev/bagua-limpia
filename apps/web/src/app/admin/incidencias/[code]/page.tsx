@@ -19,7 +19,7 @@ export default async function AdminIncidentDetailPage({ params }: { params: Prom
           </div>
           <span className="status-pill">Sesión protegida</span>
         </header>
-        <AdminIncidentDetail code={code} canChangeStatus={worker.role !== "OPERATOR"} />
+        <AdminIncidentDetail code={code} canChangeStatus={worker.role !== "OPERATOR"} currentWorkerId={worker.id} />
       </section>
     </main>
   );

@@ -29,10 +29,10 @@ export default function HomePage() {
           </div>
           <section className="access-card" aria-labelledby="citizen-access-title">
             <span className="access-label">Acceso ciudadano</span>
-            <h2 id="citizen-access-title">Ingresa con tu DNI</h2>
-            <p>Usaremos tus 8 dígitos para iniciar el recorrido ciudadano.</p>
+            <h2 id="citizen-access-title">Accede a tu cuenta</h2>
+            <p>Ingresa con tu DNI y tu PIN. Si es tu primera vez, crea tu cuenta.</p>
             <CitizenAccessForm />
-            <p className="privacy-note"><ShieldCheck size={16} /> Este acceso local no verifica tu identidad con un proveedor externo ni guarda tu DNI en este dispositivo.</p>
+            <p className="privacy-note"><ShieldCheck size={16} /> Tu DNI se guarda solo de forma protegida y tu PIN nunca se guarda en claro.</p>
           </section>
         </div>
       </section>

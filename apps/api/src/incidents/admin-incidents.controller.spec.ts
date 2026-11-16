@@ -93,3 +93,43 @@ describe("AdminIncidentsController", () => {
     expect(calls).toEqual([["worker-id", "BL-L-2026-TEST", input]]);
   });
 });
+
+describe("AdminIncidentsController map", () => {
+  it("delega los filtros y agrega la configuración del mapa", async () => {
+    const calls: unknown[] = [];
+    const incidents = {
+      getAdminIncidentMap: async (query: unknown) => {
+        calls.push(query);
+        return { points: [], unmapped: { withoutLocation: 0, outsideServiceArea: 0 }, truncated: false, limit: 1000, categories: [] };
+      },
+    } as unknown as IncidentsService;
+    const mapLocations = {
+      getClientConfig: () => ({ map: { tileUrl: "tiles", attribution: "map", maxZoom: 19 }, serviceArea: { center: { latitude: 1, longitude: 2 } } }),
+    } as unknown as LocationService;
+    const query = { statuses: ["REPORTED" as never] };
+
+    const result = await new AdminIncidentsController(incidents, mapLocations).map(query);
+
+    expect(calls).toEqual([query]);
+    expect(result.map).toEqual({ tileUrl: "tiles", attribution: "map", maxZoom: 19 });
+    expect(result.serviceArea).toEqual({ center: { latitude: 1, longitude: 2 } });
+  });
+});
+
+describe("AdminIncidentsController heatmap", () => {
+  it("delega los filtros y agrega el área de servicio", async () => {
+    const calls: unknown[] = [];
+    const incidents = {
+      getAdminIncidentHeatmap: async (query: unknown) => { calls.push(query); return { cells: [], total: 0 }; },
+    } as unknown as IncidentsService;
+    const heatLocations = {
+      getClientConfig: () => ({ map: {}, serviceArea: { defaultZoom: 15 } }),
+    } as unknown as LocationService;
+    const query = { statuses: ["REPORTED" as never] };
+
+    const result = await new AdminIncidentsController(incidents, heatLocations).heatmap(query);
+
+    expect(calls).toEqual([query]);
+    expect(result.serviceArea).toEqual({ defaultZoom: 15 });
+  });
+});

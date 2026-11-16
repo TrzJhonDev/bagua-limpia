@@ -9,6 +9,7 @@ import {
   LOCATION_MAP_MIN_WIDTH,
   shouldMountLocationMap,
 } from "./location-selection-state";
+import { restrictMapToServiceArea, toLatLngBounds } from "./map-service-area";
 import type { IncidentLocation, LocationSelection, LocationSource } from "./location-selection-state";
 
 type LocationConfig = {
@@ -43,6 +44,8 @@ type Props = {
   formError?: string;
   onChange: (selection: LocationSelection) => void;
   onClear: () => void;
+  // Ruta base de los servicios de ubicación: el portal ciudadano o el panel municipal.
+  apiBasePath?: string;
 };
 
 function LocationMap({ config, selection, onPick }: { config: LocationConfig; selection: LocationSelection | null; onPick: (selection: LocationSelection) => void }) {
@@ -56,17 +59,18 @@ function LocationMap({ config, selection, onPick }: { config: LocationConfig; se
 
   useEffect(() => {
     let cancelled = false;
+    let releaseRestriction: (() => void) | null = null;
     void import("leaflet").then((L) => {
       if (cancelled || !container.current) return;
       leaflet.current = L;
-      const { south, west, north, east } = config.serviceArea.bounds;
-      const bounds = L.latLngBounds([south, west], [north, east]);
+      const bounds = toLatLngBounds(L, config.serviceArea.bounds);
       const instance = L.map(container.current, {
         maxBounds: bounds,
         maxBoundsViscosity: 1,
         minZoom: 13,
         zoomControl: true,
       }).setView([config.serviceArea.center.latitude, config.serviceArea.center.longitude], config.serviceArea.defaultZoom);
+      releaseRestriction = restrictMapToServiceArea(instance, bounds);
       L.tileLayer(config.map.tileUrl, {
         attribution: config.map.attribution,
         maxZoom: config.map.maxZoom,
@@ -84,6 +88,7 @@ function LocationMap({ config, selection, onPick }: { config: LocationConfig; se
 
     return () => {
       cancelled = true;
+      releaseRestriction?.();
       marker.current = null;
       leaflet.current = null;
       map.current?.remove();
@@ -131,7 +136,7 @@ function LocationMap({ config, selection, onPick }: { config: LocationConfig; se
   return <div ref={container} className="location-map" aria-label="Mapa interactivo de Bagua Chica" />;
 }
 
-export function CitizenLocationPicker({ selection, localSandboxAvailable, disabled, formError, onChange, onClear }: Props) {
+export function CitizenLocationPicker({ selection, localSandboxAvailable, disabled, formError, onChange, onClear, apiBasePath = "/citizen/incidents" }: Props) {
   const [config, setConfig] = useState<LocationConfig | null>(null);
   const [isDesktop, setIsDesktop] = useState(false);
   const [mobileMapOpen, setMobileMapOpen] = useState(false);
@@ -154,7 +159,7 @@ export function CitizenLocationPicker({ selection, localSandboxAvailable, disabl
   useEffect(() => {
     const controller = new AbortController();
     const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api";
-    void fetch(`${apiUrl}/citizen/incidents/location-config`, {
+    void fetch(`${apiUrl}${apiBasePath}/location-config`, {
       credentials: "include",
       signal: controller.signal,
     })
@@ -169,7 +174,7 @@ export function CitizenLocationPicker({ selection, localSandboxAvailable, disabl
         }
       });
     return () => controller.abort();
-  }, []);
+  }, [apiBasePath]);
 
   async function searchLocation() {
     const normalized = query.trim();
@@ -183,7 +188,7 @@ export function CitizenLocationPicker({ selection, localSandboxAvailable, disabl
     setSearching(true);
     try {
       const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api";
-      const response = await fetch(`${apiUrl}/citizen/incidents/locations/search?q=${encodeURIComponent(normalized)}`, {
+      const response = await fetch(`${apiUrl}${apiBasePath}/locations/search?q=${encodeURIComponent(normalized)}`, {
         credentials: "include",
       });
       const body = (await response.json().catch(() => ({}))) as { results?: SearchResult[]; message?: string };
@@ -223,7 +228,7 @@ export function CitizenLocationPicker({ selection, localSandboxAvailable, disabl
         latitude: String(selection.location.latitude),
         longitude: String(selection.location.longitude),
       });
-      const response = await fetch(`${apiUrl}/citizen/incidents/locations/reverse?${query}`, {
+      const response = await fetch(`${apiUrl}${apiBasePath}/locations/reverse?${query}`, {
         credentials: "include",
       });
       const body = (await response.json().catch(() => ({}))) as { result?: AddressResult | null };

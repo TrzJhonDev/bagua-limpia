@@ -47,7 +47,7 @@ function subject(options: { prior?: { requestFingerprint: string; incident: { pu
     incident: { create: createIncident },
   };
   const db = {
-    $queryRawUnsafe: asyncMock([{ databaseName: "bagua_limpia_dev", port: 3306 }]),
+    $queryRawUnsafe: asyncMock([{ databaseName: "bagua_limpia_dev" }]),
     incidentSubmissionRequest: { findUnique: asyncMock(prior) },
     incident: { findFirst: findOwnPhoto },
     $transaction: async (callback: (client: typeof transaction) => Promise<unknown>) => {
@@ -61,7 +61,7 @@ function subject(options: { prior?: { requestFingerprint: string; incident: { pu
     INCIDENT_CREATION_MODE: "local-sandbox",
     INCIDENT_LOCAL_SANDBOX_CITIZEN_IDS: citizenId,
     INCIDENT_IDEMPOTENCY_TTL_HOURS: "24",
-    DATABASE_URL: "mysql://synthetic:synthetic@localhost:3306/bagua_limpia_dev",
+    DATABASE_URL: "postgresql://synthetic:synthetic@localhost:5432/bagua_limpia_dev",
   };
   const config = { get: (key: string, fallback?: string) => values[key] ?? fallback } as unknown as ConfigService;
   const crypto = { protectIdempotencyKey: (value: string) => `hash:${value}` } as unknown as AuthCryptoService;

@@ -1,10 +1,20 @@
-import { BarChart3, ClipboardList, Map, Settings2, Tags } from "lucide-react";
+import { BarChart3, ClipboardCheck, ClipboardList, ClipboardPlus, Inbox, Map, Settings2, Tags, Users } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { LogoutButton } from "@/components/logout-button";
 
-type AdminSection = "dashboard" | "incidents" | "categories" | "settings";
+type AdminSection = "dashboard" | "mine" | "pending" | "incidents" | "new-incident" | "map" | "categories" | "staff" | "settings";
 type WorkerRole = "OPERATOR" | "SUPERVISOR" | "ADMIN";
+
+function NavLink({ href, section, active, icon, label }: { href: string; section: AdminSection; active: AdminSection; icon: ReactNode; label: string }) {
+  const current = section === active;
+  return (
+    <Link className={`side-link${current ? " active" : ""}`} href={href} aria-current={current ? "page" : undefined}>
+      {icon} {label}
+    </Link>
+  );
+}
 
 export function AdminNavigation({ active, role }: { active: AdminSection; role: WorkerRole }) {
   return (
@@ -14,13 +24,21 @@ export function AdminNavigation({ active, role }: { active: AdminSection; role: 
         <span><strong>Bagua Limpia</strong><small>Panel municipal</small></span>
       </Link>
       <nav aria-label="Panel municipal">
-        <Link className={`side-link${active === "dashboard" ? " active" : ""}`} href="/admin" aria-current={active === "dashboard" ? "page" : undefined}><BarChart3 aria-hidden="true" /> Dashboard</Link>
-        <Link className={`side-link${active === "incidents" ? " active" : ""}`} href="/admin/incidencias" aria-current={active === "incidents" ? "page" : undefined}><ClipboardList aria-hidden="true" /> Incidencias</Link>
-        {role === "ADMIN" ? (
-          <Link className={`side-link${active === "categories" ? " active" : ""}`} href="/admin/categorias" aria-current={active === "categories" ? "page" : undefined}><Tags aria-hidden="true" /> Categorías</Link>
+        <NavLink href="/admin" section="dashboard" active={active} icon={<BarChart3 aria-hidden="true" />} label="Dashboard" />
+        <NavLink href="/admin/mis-incidencias" section="mine" active={active} icon={<Inbox aria-hidden="true" />} label="Mis incidencias" />
+        {role !== "OPERATOR" ? (
+          <NavLink href="/admin/por-confirmar" section="pending" active={active} icon={<ClipboardCheck aria-hidden="true" />} label="Por confirmar" />
         ) : null}
-        <span className="side-link disabled" aria-disabled="true" title="El mapa estará disponible en una siguiente fase"><Map aria-hidden="true" /> Mapa</span>
-        <Link className={`side-link${active === "settings" ? " active" : ""}`} href="/admin/configuracion" aria-current={active === "settings" ? "page" : undefined}><Settings2 aria-hidden="true" /> Configuración</Link>
+        <NavLink href="/admin/incidencias" section="incidents" active={active} icon={<ClipboardList aria-hidden="true" />} label="Incidencias" />
+        <NavLink href="/admin/incidencias/nueva" section="new-incident" active={active} icon={<ClipboardPlus aria-hidden="true" />} label="Registrar incidencia" />
+        <NavLink href="/admin/mapa" section="map" active={active} icon={<Map aria-hidden="true" />} label="Mapa" />
+        {role === "ADMIN" ? (
+          <>
+            <NavLink href="/admin/categorias" section="categories" active={active} icon={<Tags aria-hidden="true" />} label="Categorías" />
+            <NavLink href="/admin/personal" section="staff" active={active} icon={<Users aria-hidden="true" />} label="Personal" />
+          </>
+        ) : null}
+        <NavLink href="/admin/configuracion" section="settings" active={active} icon={<Settings2 aria-hidden="true" />} label="Configuración" />
       </nav>
       <LogoutButton destination="/admin/login" />
     </aside>

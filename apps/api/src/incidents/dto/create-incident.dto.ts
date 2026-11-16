@@ -1,6 +1,8 @@
 import { plainToInstance, Transform, Type } from "class-transformer";
 import {
+  IsBoolean,
   IsDefined,
+  IsIn,
   IsNumber,
   IsOptional,
   IsString,
@@ -70,4 +72,19 @@ export class CreateIncidentDto {
   @ValidateNested()
   @Type(() => IncidentLocationDto)
   location!: IncidentLocationDto;
+}
+
+export const STAFF_INCIDENT_SOURCES = ["STAFF_PHONE", "STAFF_FIELD", "STAFF_COUNTER"] as const;
+export type StaffIncidentSource = (typeof STAFF_INCIDENT_SOURCES)[number];
+
+// Registro del personal: mismos datos que el ciudadano más el canal de entrada.
+// Llega como multipart/form-data (puede incluir foto), por eso los booleanos vienen como texto.
+export class CreateStaffIncidentDto extends CreateIncidentDto {
+  @IsIn(STAFF_INCIDENT_SOURCES)
+  source!: StaffIncidentSource;
+
+  @Transform(({ value }) => value === true || value === "true")
+  @IsOptional()
+  @IsBoolean()
+  assignToMe?: boolean;
 }

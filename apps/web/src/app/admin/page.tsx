@@ -50,7 +50,7 @@ export default async function AdminDashboardPage() {
           <span className="status-pill">Sesión protegida</span>
         </header>
 
-        <AdminIncidentsDashboard summary={dashboard.summary} error={dashboard.error} />
+        <AdminIncidentsDashboard summary={dashboard.summary} error={dashboard.error} showPendingConfirmation={worker.role !== "OPERATOR"} />
 
         <aside className="module-notice" aria-labelledby="prediction-module-heading">
           <div className="module-notice-icon" aria-hidden="true"><BrainCircuit size={22} /></div>

@@ -30,6 +30,11 @@ export class AuthCryptoService {
       .digest("hex");
   }
 
+  // Huella del código de activación del personal: en la base solo se guarda esto, nunca el código.
+  protectActivationCode(code: string) {
+    return createHmac("sha256", this.hmacSecret).update("worker-activation:").update(code).digest("hex");
+  }
+
   hashToken(token: string) {
     return createHash("sha256").update(token).digest("hex");
   }
@@ -40,6 +45,21 @@ export class AuthCryptoService {
 
   hashPassword(password: string) {
     return hash(password, this.argonOptions);
+  }
+
+  // El PIN solo tiene un millón de combinaciones. Antes de Argon2id se mezcla con el DNI y con un secreto
+  // del servidor (HMAC): una base de datos filtrada sin ese secreto no permite adivinarlo por fuerza bruta,
+  // y el mismo PIN produce un resultado distinto para cada DNI.
+  private pinMaterial(dni: string, pin: string) {
+    return createHmac("sha256", this.hmacSecret).update("citizen-pin:").update(dni).update(":").update(pin).digest("hex");
+  }
+
+  hashPin(dni: string, pin: string) {
+    return hash(this.pinMaterial(dni, pin), this.argonOptions);
+  }
+
+  verifyPin(pinHash: string | null | undefined, dni: string, pin: string) {
+    return this.verifyPassword(pinHash ?? undefined, this.pinMaterial(dni, pin));
   }
 
   verifyPassword(passwordHash: string | undefined, password: string) {

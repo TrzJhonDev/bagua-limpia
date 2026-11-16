@@ -12,7 +12,7 @@ if (!databaseUrl) {
 export default defineConfig({
   schema: "prisma/schema.prisma",
   migrations: {
-    path: "prisma/migrations-mysql",
+    path: "prisma/migrations-postgresql",
   },
   datasource: {
     url: databaseUrl,

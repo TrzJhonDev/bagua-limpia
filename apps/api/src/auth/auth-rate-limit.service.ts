@@ -18,7 +18,8 @@ export class AuthRateLimitService {
 
   async check(scope: AuthScope, identifierHash: string, ipHash: string) {
     const since = new Date(Date.now() - this.windowMinutes * 60_000);
-    const onlyFailures = scope === AuthScope.WORKER ? { successful: false } : {};
+    // Solo cuentan los intentos fallidos: entrar bien no debe bloquear a nadie, pero adivinar un PIN sí.
+    const onlyFailures = { successful: false };
     const attempts = await this.prisma.db.authAttempt.count({
       where: {
         scope,

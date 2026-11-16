@@ -16,11 +16,12 @@
     "db:migrate:status": "pnpm --filter @bagua-limpia/api db:migration:status",
     "db:migrate:deploy": "pnpm --filter @bagua-limpia/api db:migration:run",
     "db:migrate:dev": "pnpm --filter @bagua-limpia/api db:migration:create",
+    "db:reset:dev": "pnpm --filter @bagua-limpia/api db:reset:dev",
     "auth:init-secret": "pnpm --filter @bagua-limpia/api auth:init-secret"
   },
   "devDependencies": {
-    "prettier": "latest",
-    "turbo": "latest",
+    "prettier": "3.10.1",
+    "turbo": "2.11.11",
     "typescript": "^6.0.0"
   }
 }

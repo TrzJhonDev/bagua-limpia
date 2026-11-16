@@ -16,12 +16,12 @@ Next.js / React (apps/web)
 NestJS REST (apps/api)
    |
    v
-Prisma ORM / MySQL
+Prisma ORM / PostgreSQL (Neon)
 
 Python (services/prediction)  [opcional y desactivado]
 ```
 
-La web no accede directamente a MySQL. La API concentra autenticación, autorización, reglas de negocio y persistencia.
+La web no accede directamente a la base de datos. La API concentra autenticación, autorización, reglas de negocio y persistencia.
 
 ## Workspace y herramientas
 
@@ -44,6 +44,11 @@ El workspace incluye exclusivamente `apps/*`. No existe un directorio `packages/
 | TypeScript | Contratos y comprobación estática. |
 | CSS global | Identidad visual, diseño adaptable y estados accesibles. |
 | Lucide React | Iconografía. |
+| Leaflet | Mapas: selector de ubicación ciudadano, detalle de incidencia y mapa general municipal. |
+| Leaflet.markercluster | Agrupación de pines cercanos en el modo Operación del mapa general. |
+| Leaflet.heat | Mapa de calor del mapa general, a partir de celdas de ~110 m calculadas en la API. |
+
+Las teselas del mapa provienen de OpenStreetMap (`MAP_TILE_URL`), gratuitas con política de uso justo. Antes de producción debe decidirse si se mantienen o se reemplazan por un proveedor o un servidor propio.
 
 No están instalados Tailwind CSS, React Router, Axios, Radix UI, React Hook Form, Zod, TanStack Query ni MapLibre. No deben documentarse como parte activa hasta que exista una necesidad y una incorporación verificable.
 
@@ -59,21 +64,21 @@ No están instalados Tailwind CSS, React Router, Axios, Radix UI, React Hook For
 | Helmet | Cabeceras HTTP defensivas. |
 | Jest y ts-jest | Pruebas unitarias de la API. |
 
-La creación de incidencias está cerrada en el servicio con HTTP `503`. Una sesión ciudadana no equivale a identidad verificada y ninguna variable de entorno puede habilitar por sí sola la publicación.
+La creación de incidencias por ciudadanos está cerrada en el servicio con HTTP `503`. Una sesión ciudadana no equivale a identidad verificada y ninguna variable de entorno puede habilitar por sí sola la publicación. La validación del DNI ciudadano usa un adaptador de proveedores; en desarrollo puede consultar apisperu.com (servicio de terceros, plan gratuito), nunca en producción. El personal municipal autenticado sí puede registrar incidencias (teléfono, ventanilla o campo), con su canal y autor.
 
 ## Persistencia
 
 | Tecnología | Responsabilidad |
 |---|---|
-| MySQL 8 | Motor activo de persistencia. |
+| PostgreSQL en Neon | Motor activo de persistencia (plan gratuito en desarrollo). |
 | Prisma ORM 7 | Esquema, cliente tipado y migraciones. |
-| `@prisma/adapter-mariadb` | Adaptador compatible con MySQL utilizado por Prisma 7. |
+| `@prisma/adapter-neon` | Adaptador de Prisma 7 para Neon (PostgreSQL). |
 
 Fuentes de verdad:
 
 - esquema: `apps/api/prisma/schema.prisma`;
 - configuración CLI: `apps/api/prisma.config.ts`;
-- migraciones activas: `apps/api/prisma/migrations-mysql/`.
+- migraciones activas: `apps/api/prisma/migrations-postgresql/`.
 
 El historial anterior de PostgreSQL se conserva en `apps/api/prisma/migrations/` solo como referencia histórica y no es ejecutado por la configuración activa.
 

@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
-type CitizenPrincipal = { kind: "citizen"; id: string; identityVerified: false };
+type CitizenPrincipal = { kind: "citizen"; id: string; identityVerified: boolean };
 type WorkerPrincipal = { kind: "worker"; id: string; fullName: string; role: "OPERATOR" | "SUPERVISOR" | "ADMIN" };
 type Principal = CitizenPrincipal | WorkerPrincipal;
 

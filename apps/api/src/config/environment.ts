@@ -1,5 +1,6 @@
 export type PredictionMode = "disabled" | "descriptive" | "predictive";
-export type IncidentCreationMode = "disabled" | "local-sandbox";
+export type IncidentCreationMode = "disabled" | "local-sandbox" | "verified-citizens";
+export type IdentityVerificationProviderName = "disabled" | "simulated" | "apisperu" | "reniec-pide";
 
 export interface ValidatedEnvironment extends NodeJS.ProcessEnv {
   API_PORT: string;
@@ -9,10 +10,15 @@ export interface ValidatedEnvironment extends NodeJS.ProcessEnv {
   DATABASE_ENABLED: "true" | "false";
   DATABASE_URL: string;
   DIRECT_URL: string;
+  DEVELOPMENT_DATABASE_ALLOW_REMOTE: "true" | "false";
   INCIDENT_CREATION_ENABLED: "true" | "false";
   INCIDENT_CREATION_MODE: IncidentCreationMode;
   INCIDENT_IDEMPOTENCY_TTL_HOURS: string;
   INCIDENT_LOCAL_SANDBOX_CITIZEN_IDS: string;
+  IDENTITY_VERIFICATION_PROVIDER: IdentityVerificationProviderName;
+  APISPERU_TOKEN: string;
+  APISPERU_BASE_URL: string;
+  APISPERU_MONTHLY_QUOTA: string;
   GEOCODING_SEARCH_URL: string;
   MAP_TILE_URL: string;
   NODE_ENV: "development" | "test" | "production";
@@ -25,7 +31,8 @@ export interface ValidatedEnvironment extends NodeJS.ProcessEnv {
 }
 
 const predictionModes = new Set<PredictionMode>(["disabled", "descriptive", "predictive"]);
-const incidentCreationModes = new Set<IncidentCreationMode>(["disabled", "local-sandbox"]);
+const incidentCreationModes = new Set<IncidentCreationMode>(["disabled", "local-sandbox", "verified-citizens"]);
+const identityProviders = new Set<IdentityVerificationProviderName>(["disabled", "simulated", "apisperu", "reniec-pide"]);
 const nodeEnvironments = new Set(["development", "test", "production"]);
 
 function parseBoolean(value: string | undefined, fallback: boolean, name: string): "true" | "false" {
@@ -83,15 +90,15 @@ export function validateEnvironment(input: Record<string, unknown>): ValidatedEn
   const databaseEnabled = parseBoolean(env.DATABASE_ENABLED, false, "DATABASE_ENABLED");
   const databaseUrl = parseUrl(
     env.DATABASE_URL,
-    "mysql://bagua_limpia_dev:change_me@localhost:3306/bagua_limpia_dev",
+    "postgresql://bagua_limpia_dev:change_me@localhost:5432/bagua_limpia_dev",
     "DATABASE_URL",
-    ["mysql:"],
+    ["postgresql:", "postgres:"],
   );
   const directUrl = parseUrl(
     env.DIRECT_URL,
-    "mysql://bagua_limpia_dev:change_me@localhost:3306/bagua_limpia_dev",
+    "postgresql://bagua_limpia_dev:change_me@localhost:5432/bagua_limpia_dev",
     "DIRECT_URL",
-    ["mysql:"],
+    ["postgresql:", "postgres:"],
   );
   if (databaseEnabled === "true") {
     if (new URL(databaseUrl).password === "change_me" || new URL(directUrl).password === "change_me") {
@@ -106,7 +113,7 @@ export function validateEnvironment(input: Record<string, unknown>): ValidatedEn
 
   const incidentCreationMode = (env.INCIDENT_CREATION_MODE ?? "disabled") as IncidentCreationMode;
   if (!incidentCreationModes.has(incidentCreationMode)) {
-    throw new Error("INCIDENT_CREATION_MODE debe ser disabled o local-sandbox.");
+    throw new Error("INCIDENT_CREATION_MODE debe ser disabled, local-sandbox o verified-citizens.");
   }
   const sandboxCitizenIds = (env.INCIDENT_LOCAL_SANDBOX_CITIZEN_IDS ?? "")
     .split(",")
@@ -119,6 +126,31 @@ export function validateEnvironment(input: Record<string, unknown>): ValidatedEn
   const nodeEnvironment = env.NODE_ENV ?? "development";
   if (!nodeEnvironments.has(nodeEnvironment)) {
     throw new Error("NODE_ENV debe ser development, test o production.");
+  }
+
+  // Autoriza usar un servidor remoto (Neon) como base de DESARROLLO: nunca puede combinarse con producción.
+  const allowRemoteDevelopmentDatabase = parseBoolean(env.DEVELOPMENT_DATABASE_ALLOW_REMOTE, false, "DEVELOPMENT_DATABASE_ALLOW_REMOTE");
+  if (allowRemoteDevelopmentDatabase === "true" && nodeEnvironment === "production") {
+    throw new Error("DEVELOPMENT_DATABASE_ALLOW_REMOTE=true no está permitido con NODE_ENV=production.");
+  }
+
+  const identityProvider = (env.IDENTITY_VERIFICATION_PROVIDER?.trim() || "disabled") as IdentityVerificationProviderName;
+  if (!identityProviders.has(identityProvider)) {
+    throw new Error("IDENTITY_VERIFICATION_PROVIDER debe ser disabled, simulated, apisperu o reniec-pide.");
+  }
+  // El proveedor simulado nunca puede usarse fuera de desarrollo o pruebas.
+  if (identityProvider === "simulated" && nodeEnvironment === "production") {
+    throw new Error("IDENTITY_VERIFICATION_PROVIDER=simulated no está permitido con NODE_ENV=production.");
+  }
+
+  // apisperu es un servicio de terceros sin garantía de validez oficial: solo para desarrollo.
+  if (identityProvider === "apisperu" && nodeEnvironment === "production") {
+    throw new Error("IDENTITY_VERIFICATION_PROVIDER=apisperu no está permitido con NODE_ENV=production.");
+  }
+  const apisPeruToken = env.APISPERU_TOKEN?.trim() ?? "";
+  if (identityProvider === "apisperu" && (apisPeruToken.length < 20 || /^(change_me|replace_with)/.test(apisPeruToken))) {
+    // El mensaje nunca incluye el valor configurado.
+    throw new Error("APISPERU_TOKEN debe contener el token real de apisperu.com antes de usar ese proveedor.");
   }
 
   const authSecret = env.AUTH_HMAC_SECRET?.trim() ?? "";
@@ -140,6 +172,7 @@ export function validateEnvironment(input: Record<string, unknown>): ValidatedEn
     DATABASE_ENABLED: databaseEnabled,
     DATABASE_URL: databaseUrl,
     DIRECT_URL: directUrl,
+    DEVELOPMENT_DATABASE_ALLOW_REMOTE: allowRemoteDevelopmentDatabase,
     INCIDENT_CREATION_ENABLED: parseBoolean(
       env.INCIDENT_CREATION_ENABLED,
       false,
@@ -152,6 +185,10 @@ export function validateEnvironment(input: Record<string, unknown>): ValidatedEn
       "INCIDENT_IDEMPOTENCY_TTL_HOURS",
     ),
     INCIDENT_LOCAL_SANDBOX_CITIZEN_IDS: [...new Set(sandboxCitizenIds)].join(","),
+    IDENTITY_VERIFICATION_PROVIDER: identityProvider,
+    APISPERU_TOKEN: apisPeruToken,
+    APISPERU_BASE_URL: parseUrl(env.APISPERU_BASE_URL, "https://dniruc.apisperu.com", "APISPERU_BASE_URL", ["https:"]),
+    APISPERU_MONTHLY_QUOTA: parseNonNegativeInteger(env.APISPERU_MONTHLY_QUOTA, 1000, "APISPERU_MONTHLY_QUOTA"),
     GEOCODING_SEARCH_URL: parseUrl(
       env.GEOCODING_SEARCH_URL,
       "https://nominatim.openstreetmap.org/search",

@@ -5,6 +5,16 @@ import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import type { Map as LeafletMap } from "leaflet";
 import { ProtectedIncidentPhoto } from "./protected-incident-photo";
+import { AdminIncidentNextStep } from "./admin-incident-next-step";
+import { restrictMapToServiceArea, toLatLngBounds, type ServiceAreaBounds } from "./map-service-area";
+import {
+  AdminAssignmentPanel,
+  AdminInterventionsPanel,
+  type AssignmentHistoryEntry,
+  type IncidentAssignment,
+  type IncidentIntervention,
+} from "./admin-incident-operations";
+import { MIN_REJECTION_REASON_LENGTH, statusChangeBlocker, type ClosureRequirements } from "./incident-operations-state";
 
 type IncidentStatus = "REPORTED" | "VERIFIED" | "IN_PROGRESS" | "RESOLVED" | "REJECTED" | "REOPENED";
 type HistoryEvent = {
@@ -31,11 +41,27 @@ type AdminIncident = {
     resolvedAddress: { displayName: string; street: string | null; houseNumber: string | null; neighborhood: string | null } | null;
   };
   map: { tileUrl: string; attribution: string; maxZoom: number };
+  serviceArea?: { bounds: ServiceAreaBounds };
   createdAt: string;
   updatedAt: string;
   allowedTransitions: IncidentStatus[];
   history: HistoryEvent[];
   photo: { available: boolean };
+  assignment: IncidentAssignment | null;
+  assignmentHistory: AssignmentHistoryEntry[];
+  interventions: IncidentIntervention[];
+  requirements: ClosureRequirements;
+  source: "CITIZEN" | "STAFF_PHONE" | "STAFF_FIELD" | "STAFF_COUNTER";
+  reportedBy: string | null;
+  pendingConfirmation: boolean;
+  returnedToOperator: { at: string; note: string | null } | null;
+};
+
+const sourceLabels: Record<AdminIncident["source"], string> = {
+  CITIZEN: "Portal ciudadano",
+  STAFF_PHONE: "Llamada telefónica",
+  STAFF_FIELD: "Detectada en campo",
+  STAFF_COUNTER: "Atención en ventanilla",
 };
 
 const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api";
@@ -60,14 +86,18 @@ function AdminIncidentLocationMap({ incident }: { incident: AdminIncident }) {
 
   useEffect(() => {
     let cancelled = false;
+    let releaseRestriction: (() => void) | null = null;
     void import("leaflet").then((L) => {
       if (cancelled || !container.current || map.current) return;
       const position: [number, number] = [incident.location.latitude, incident.location.longitude];
-      const instance = L.map(container.current, { zoomControl: true, dragging: true }).setView(position, 17);
+      const bounds = incident.serviceArea ? toLatLngBounds(L, incident.serviceArea.bounds) : undefined;
+      const instance = L.map(container.current, { zoomControl: true, dragging: true, minZoom: 13, ...(bounds ? { maxBounds: bounds, maxBoundsViscosity: 1 } : {}) }).setView(position, 17);
+      if (bounds) releaseRestriction = restrictMapToServiceArea(instance, bounds);
       L.tileLayer(incident.map.tileUrl, {
         attribution: incident.map.attribution,
         maxZoom: incident.map.maxZoom,
         noWrap: true,
+        ...(bounds ? { bounds } : {}),
       }).addTo(instance);
       const icon = L.divIcon({
         className: "bagua-map-marker",
@@ -80,6 +110,7 @@ function AdminIncidentLocationMap({ incident }: { incident: AdminIncident }) {
     });
     return () => {
       cancelled = true;
+      releaseRestriction?.();
       map.current?.remove();
       map.current = null;
     };
@@ -88,7 +119,7 @@ function AdminIncidentLocationMap({ incident }: { incident: AdminIncident }) {
   return <div className="admin-incident-map" ref={container} aria-label="Mapa de la ubicación registrada" />;
 }
 
-export function AdminIncidentDetail({ code, canChangeStatus }: { code: string; canChangeStatus: boolean }) {
+export function AdminIncidentDetail({ code, canChangeStatus, currentWorkerId }: { code: string; canChangeStatus: boolean; currentWorkerId: string }) {
   const [incident, setIncident] = useState<AdminIncident | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -148,6 +179,11 @@ export function AdminIncidentDetail({ code, canChangeStatus }: { code: string; c
     }
   }
 
+  function applyOperationUpdate(updated: AdminIncident) {
+    setIncident(updated);
+    setNextStatus(updated.allowedTransitions[0] ?? "");
+  }
+
   if (loading) return <p className="dashboard-empty-copy" role="status">Cargando detalle de la incidencia…</p>;
   if (!incident) {
     return (
@@ -161,9 +197,14 @@ export function AdminIncidentDetail({ code, canChangeStatus }: { code: string; c
     );
   }
 
+  const blocker = statusChangeBlocker(nextStatus, incident.requirements);
+  const rejecting = nextStatus === "REJECTED";
+
   return (
     <div className="admin-incident-detail">
       <Link className="text-link" href="/admin/incidencias"><ArrowLeft size={17} aria-hidden="true" /> Volver a incidencias</Link>
+
+      <AdminIncidentNextStep incident={incident} canManage={canChangeStatus} currentWorkerId={currentWorkerId} onUpdated={applyOperationUpdate} />
 
       <section className="admin-incident-summary" aria-labelledby="admin-incident-code">
         <div className="citizen-report-detail-heading">
@@ -175,6 +216,7 @@ export function AdminIncidentDetail({ code, canChangeStatus }: { code: string; c
           <div><dt>Sector</dt><dd>{incident.sector ?? "No asignado"}</dd></div>
           <div><dt>Registrada</dt><dd>{dateFormatter.format(new Date(incident.createdAt))}</dd></div>
           <div><dt>Actualizada</dt><dd>{dateFormatter.format(new Date(incident.updatedAt))}</dd></div>
+          <div><dt>Canal</dt><dd>{sourceLabels[incident.source] ?? incident.source}{incident.reportedBy ? ` · registró ${incident.reportedBy}` : ""}</dd></div>
         </dl>
         <div className="citizen-report-description"><h3>Descripción</h3><p>{incident.description}</p></div>
         <div className="admin-incident-location">
@@ -205,6 +247,9 @@ export function AdminIncidentDetail({ code, canChangeStatus }: { code: string; c
         </section>
       ) : null}
 
+      <AdminAssignmentPanel incident={incident} canManage={canChangeStatus} onUpdated={applyOperationUpdate} />
+      <AdminInterventionsPanel incident={incident} canManage={canChangeStatus} currentWorkerId={currentWorkerId} onUpdated={applyOperationUpdate} />
+
       <section className="admin-status-panel" aria-labelledby="change-status-heading">
         <div><p className="kicker">Flujo municipal</p><h2 id="change-status-heading">Cambiar estado</h2></div>
         {!canChangeStatus ? (
@@ -221,10 +266,12 @@ export function AdminIncidentDetail({ code, canChangeStatus }: { code: string; c
             <label htmlFor="incident-public-note"><span className="field-label">Actualización pública</span>
               <textarea id="incident-public-note" value={publicObservation} onChange={(event) => setPublicObservation(event.target.value)} minLength={3} maxLength={500} rows={3} required placeholder="Mensaje que verá el ciudadano en su cronología." />
             </label>
-            <label htmlFor="incident-internal-note"><span className="field-label">Nota interna <span className="optional-label">Opcional</span></span>
-              <textarea id="incident-internal-note" value={internalObservation} onChange={(event) => setInternalObservation(event.target.value)} maxLength={1000} rows={3} placeholder="Información operativa que no se mostrará al ciudadano." />
+            <label htmlFor="incident-internal-note">
+              <span className="field-label">{rejecting ? "Motivo del rechazo" : "Nota interna"} <span className="optional-label">{rejecting ? "Obligatorio, no se muestra al ciudadano" : "Opcional"}</span></span>
+              <textarea id="incident-internal-note" value={internalObservation} onChange={(event) => setInternalObservation(event.target.value)} minLength={rejecting ? MIN_REJECTION_REASON_LENGTH : undefined} maxLength={1000} rows={3} required={rejecting} placeholder={rejecting ? "Ej.: el punto está en propiedad privada; corresponde al propietario." : "Información operativa que no se mostrará al ciudadano."} />
             </label>
-            <button className="button primary compact-button" type="submit" disabled={pending}>{pending ? "Actualizando…" : "Registrar cambio"}</button>
+            {blocker ? <p className="admin-map-note admin-map-note-warning status-blocker" role="note"><AlertCircle size={16} aria-hidden="true" /> {blocker}</p> : null}
+            <button className="button primary compact-button" type="submit" disabled={pending || Boolean(blocker)}>{pending ? "Actualizando…" : "Registrar cambio"}</button>
           </form>
         )}
         <div className="category-feedback" aria-live="polite">

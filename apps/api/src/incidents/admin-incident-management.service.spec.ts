@@ -106,7 +106,7 @@ describe("IncidentsService municipal management", () => {
     expect(call.where).toEqual({
       status: IncidentStatus.REPORTED,
       categoryId,
-      publicCode: { contains: "BL-L-2026" },
+      publicCode: { contains: "BL-L-2026", mode: "insensitive" },
     });
     expect(call.select).not.toHaveProperty("citizen");
     expect(call.select).not.toHaveProperty("citizenId");
@@ -225,5 +225,121 @@ describe("IncidentsService municipal management", () => {
     })).rejects.toBeInstanceOf(ConflictException);
     expect(update.calls).toHaveLength(0);
     expect(createHistory.calls).toHaveLength(0);
+  });
+});
+
+describe("IncidentsService municipal map", () => {
+  function mapRecord(publicCode: string, latitude: number, longitude: number, isSynthetic = false) {
+    return {
+      publicCode,
+      status: IncidentStatus.REPORTED,
+      createdAt,
+      isSynthetic,
+      latitude,
+      longitude,
+      category: { id: categoryId, name: "Residuos sólidos" },
+      sector: null,
+    };
+  }
+
+  function mapServiceWith(records: unknown[], grouped: unknown[] = []) {
+    const findMany = resolvedMock(records);
+    const groupBy = resolvedMock(grouped);
+    const service = serviceWith({
+      incident: { findMany, groupBy },
+      category: { findMany: resolvedMock([{ id: categoryId, name: "Residuos sólidos" }]) },
+    });
+    return { service, findMany, groupBy };
+  }
+
+  it("devuelve solo puntos dentro de Bagua y cuenta los que no pueden ubicarse", async () => {
+    const { service, findMany } = mapServiceWith([
+      mapRecord("BL-MAP-1", -5.64, -78.53, true),
+      mapRecord("BL-MAP-2", 0, 0, true),
+      mapRecord("BL-MAP-3", -12.04, -77.03),
+    ]);
+
+    const result = await service.getAdminIncidentMap({ categoryId });
+
+    expect(result.points).toEqual([
+      {
+        code: "BL-MAP-1",
+        status: IncidentStatus.REPORTED,
+        category: { id: categoryId, name: "Residuos sólidos" },
+        sector: null,
+        isSynthetic: true,
+        latitude: -5.64,
+        longitude: -78.53,
+        createdAt: createdAt.toISOString(),
+      },
+    ]);
+    expect(result.unmapped).toEqual({ withoutLocation: 1, outsideServiceArea: 1 });
+    expect(result.truncated).toBe(false);
+    const args = findMany.calls[0]?.[0] as { where: unknown; select: Record<string, unknown> };
+    expect(args.where).toEqual({ categoryId });
+    expect(args.select).not.toHaveProperty("description");
+    expect(args.select).not.toHaveProperty("citizen");
+  });
+
+  it("filtra por estados y fechas en hora de Lima y cuenta por estado sin aplicar el filtro de estados", async () => {
+    const { service, findMany, groupBy } = mapServiceWith([], [
+      { status: IncidentStatus.REPORTED, _count: { _all: 4 } },
+      { status: IncidentStatus.RESOLVED, _count: { _all: 2 } },
+    ]);
+
+    const result = await service.getAdminIncidentMap({
+      statuses: [IncidentStatus.REPORTED, IncidentStatus.REOPENED],
+      from: "2026-11-01",
+      to: "2026-11-14",
+    });
+
+    const createdAtRange = {
+      gte: new Date("2026-11-01T05:00:00.000Z"),
+      lte: new Date("2026-11-15T04:59:59.999Z"),
+    };
+    expect((findMany.calls[0]?.[0] as { where: unknown }).where).toEqual({
+      createdAt: createdAtRange,
+      status: { in: [IncidentStatus.REPORTED, IncidentStatus.REOPENED] },
+    });
+    expect((groupBy.calls[0]?.[0] as { where: unknown }).where).toEqual({ createdAt: createdAtRange });
+    expect(result.statusCounts.REPORTED).toBe(4);
+    expect(result.statusCounts.RESOLVED).toBe(2);
+    expect(result.statusCounts.REJECTED).toBe(0);
+  });
+
+  it("rechaza un rango de fechas invertido", async () => {
+    const { service } = mapServiceWith([]);
+    await expect(service.getAdminIncidentMap({ from: "2026-11-10", to: "2026-11-01" })).rejects.toThrow("posterior");
+  });
+
+  it("indica cuando el mapa alcanza el límite de puntos", async () => {
+    const { ADMIN_MAP_POINT_LIMIT } = await import("./incidents.service");
+    const records = Array.from({ length: ADMIN_MAP_POINT_LIMIT + 1 }, (_, index) => mapRecord(`BL-MAP-${index}`, -5.64, -78.53));
+    const { service } = mapServiceWith(records);
+
+    const result = await service.getAdminIncidentMap({});
+
+    expect(result.truncated).toBe(true);
+    expect(result.points).toHaveLength(ADMIN_MAP_POINT_LIMIT);
+  });
+
+  it("agrupa el mapa de calor en celdas sin devolver coordenadas exactas", async () => {
+    const { service, findMany } = mapServiceWith([
+      { latitude: -5.6391, longitude: -78.5317 },
+      { latitude: -5.6394, longitude: -78.5319 },
+      { latitude: -5.6450, longitude: -78.5250 },
+      { latitude: 0, longitude: 0 },
+    ]);
+
+    const result = await service.getAdminIncidentHeatmap({ statuses: [IncidentStatus.REPORTED] });
+
+    expect(result.cells).toEqual([
+      { latitude: -5.639, longitude: -78.532, count: 2 },
+      { latitude: -5.645, longitude: -78.525, count: 1 },
+    ]);
+    expect(result.total).toBe(3);
+    expect(result.unmapped).toEqual({ withoutLocation: 1, outsideServiceArea: 0 });
+    const args = findMany.calls[0]?.[0] as { select: Record<string, unknown> };
+    expect(Object.keys(args.select)).toEqual(["latitude", "longitude"]);
   });
 });

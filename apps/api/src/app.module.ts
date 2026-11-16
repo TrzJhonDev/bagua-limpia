@@ -6,6 +6,9 @@ import { FeatureFlagsModule } from "./feature-flags/feature-flags.module";
 import { HealthModule } from "./health/health.module";
 import { IncidentsModule } from "./incidents/incidents.module";
 import { PrismaModule } from "./prisma/prisma.module";
+import { WorkersModule } from "./workers/workers.module";
+import { IdentityModule } from "./identity/identity.module";
+import { LegalModule } from "./legal/legal.module";
 
 @Module({
   imports: [
@@ -19,6 +22,9 @@ import { PrismaModule } from "./prisma/prisma.module";
     HealthModule,
     FeatureFlagsModule,
     IncidentsModule,
+    WorkersModule,
+    IdentityModule,
+    LegalModule,
   ],
 })
 export class AppModule {}

@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   BadgeCheck,
   CheckCircle2,
+  ClipboardCheck,
   Clock3,
   ListFilter,
   RotateCcw,
@@ -37,6 +38,7 @@ export type AdminDashboardSummary = {
   byStatus: { status: IncidentStatus; count: number }[];
   recent: Incident[];
   categories: { id: string; name: string; count: number }[];
+  pendingConfirmation?: number;
 };
 
 const statusLabels: Record<IncidentStatus, string> = {
@@ -71,10 +73,12 @@ function StatusBadge({ status }: { status: IncidentStatus }) {
 
 export function AdminIncidentsDashboard({
   summary,
-  error
+  error,
+  showPendingConfirmation = false
 }: {
   summary: AdminDashboardSummary | null;
   error?: string;
+  showPendingConfirmation?: boolean;
 }) {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<IncidentStatus | "all">("all");
@@ -135,6 +139,16 @@ export function AdminIncidentsDashboard({
 
   return (
     <div className="admin-dashboard-content">
+      {showPendingConfirmation && (summary.pendingConfirmation ?? 0) > 0 ? (
+        <Link className="pending-callout" href="/admin/por-confirmar">
+          <ClipboardCheck size={22} aria-hidden="true" />
+          <span>
+            <strong>{summary.pendingConfirmation} trabajo{summary.pendingConfirmation === 1 ? "" : "s"} por confirmar</strong>
+            <small>Los responsables los reportaron como terminados. Revísalos para cerrarlos o devolverlos.</small>
+          </span>
+          <span className="my-incident-open">Revisar</span>
+        </Link>
+      ) : null}
       <section aria-labelledby="metrics-heading">
         <div className="section-heading-row">
           <div>

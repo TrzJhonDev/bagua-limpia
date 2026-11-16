@@ -19,7 +19,7 @@ export class AuthController {
     @Res({ passthrough: true }) response: Response,
   ) {
     await this.sessions.revoke(request.cookies?.[this.sessions.cookieName]);
-    const result = await this.auth.citizenLogin(input.dni, this.remoteAddress(request));
+    const result = await this.auth.citizenLogin(input.dni, input.pin, this.remoteAddress(request));
     response.cookie(this.sessions.cookieName, result.token, this.sessions.cookieOptions(result.expiresAt));
     return { principal: result.principal, expiresAt: result.expiresAt };
   }
