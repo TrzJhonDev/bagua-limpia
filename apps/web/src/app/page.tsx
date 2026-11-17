@@ -37,12 +37,19 @@ export default function HomePage() {
         </div>
       </section>
       <section className="benefits shell" aria-labelledby="como-funciona">
-        <div className="section-heading"><p className="kicker">Servicio ciudadano</p><h2 id="como-funciona">Un flujo simple y transparente</h2><p>Accede al portal local, prepara la información y revisa las funciones disponibles.</p></div>
+        <div className="section-heading"><p className="kicker">Servicio ciudadano</p><h2 id="como-funciona">Un flujo simple y transparente</h2><p>Ingresa con tu DNI, cuéntanos qué ocurre y sigue la atención de tu reporte hasta su cierre.</p></div>
         <div className="card-grid">
           {benefits.map(({ icon: Icon, title, text }, index) => <article className="info-card" key={title}><span className="step-number">0{index + 1}</span><span className="icon-wrap"><Icon aria-hidden="true" /></span><h3>{title}</h3><p>{text}</p></article>)}
         </div>
         <div className="service-banner"><div><p className="kicker">Gestión responsable</p><h2>La tecnología acompaña el trabajo en campo.</h2><p>Los recursos gráficos refuerzan la orientación sin reemplazar la información importante.</p></div><Image src="/images/camion-reciclaje.png" alt="Camión compactador ecológico" width={1774} height={887} /></div>
       </section>
+      <footer className="site-footer shell">
+        <div>
+          <strong>Municipalidad Provincial de Bagua</strong>
+          <p>Bagua Limpia es la plataforma de reportes de limpieza pública. Para atención presencial, acude a la ventanilla de la municipalidad con tu DNI.</p>
+        </div>
+        <Link href="/admin/login">Acceso del personal municipal</Link>
+      </footer>
     </main>
   );
 }

@@ -107,7 +107,9 @@ export function CitizenRegistrationForm({ onHaveAccount }: { onHaveAccount: () =
 
       {error ? <span className="field-error" role="alert">{error}</span> : null}
       <button className="button primary full" type="submit" disabled={pending || !documents}>{pending ? "Creando cuenta…" : "Crear cuenta"} <ArrowRight size={19} aria-hidden="true" /></button>
-      <p className="privacy-note"><FlaskConical size={16} aria-hidden="true" /> En desarrollo, la validación del DNI usa un servicio de pruebas y tus reportes quedan como datos de prueba.</p>
+      {process.env.NODE_ENV !== "production" ? (
+        <p className="privacy-note"><FlaskConical size={16} aria-hidden="true" /> En desarrollo, la validación del DNI usa un servicio de pruebas y tus reportes quedan como datos de prueba.</p>
+      ) : null}
       <button className="text-link access-switch" type="button" onClick={onHaveAccount}>Ya tengo cuenta: ingresar</button>
     </form>
   );

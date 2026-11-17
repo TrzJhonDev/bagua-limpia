@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowRight } from "lucide-react";
-import { FormEvent, useRef, useState } from "react";
+import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 import { loginError } from "./citizen-account-state";
 import { CitizenPinRecoveryForm } from "./citizen-pin-recovery-form";
 import { CitizenRegistrationForm } from "./citizen-registration-form";
@@ -10,7 +10,7 @@ type Mode = "login" | "register" | "recover";
 
 const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api";
 
-function LoginForm({ onNeedAccount, onForgotPin }: { onNeedAccount: () => void; onForgotPin: () => void }) {
+function LoginForm({ onForgotPin }: { onForgotPin: () => void }) {
   const dniInput = useRef<HTMLInputElement>(null);
   const [dni, setDni] = useState("");
   const [pin, setPin] = useState("");
@@ -54,24 +54,54 @@ function LoginForm({ onNeedAccount, onForgotPin }: { onNeedAccount: () => void; 
       {error ? <span id="citizen-login-error" className="field-error" role="alert">{error}</span> : null}
       <button className="button primary full" type="submit" disabled={pending}>{pending ? "Ingresando…" : "Ingresar"} <ArrowRight size={19} aria-hidden="true" /></button>
       <button className="text-link access-switch" type="button" onClick={onForgotPin}>¿Olvidaste tu PIN?</button>
-      <button className="text-link access-switch" type="button" onClick={onNeedAccount}>¿Primera vez? Crea tu cuenta</button>
     </form>
   );
 }
 
+type TabMode = "login" | "register";
+
 export function CitizenAccessForm() {
   const [mode, setMode] = useState<Mode>("login");
+  const panel = useRef<HTMLDivElement>(null);
+  const tabs = useRef<Record<TabMode, HTMLButtonElement | null>>({ login: null, register: null });
+  const focusPanel = useRef(false);
+  const selected: TabMode = mode === "register" ? "register" : "login";
+
+  // Cuando el cambio lo pide un enlace del formulario (por ejemplo «¿Olvidaste tu PIN?»), el foco pasa al primer
+  // campo del formulario nuevo para que el teclado y los lectores de pantalla no se queden en un botón que desapareció.
+  useEffect(() => {
+    if (!focusPanel.current) return;
+    focusPanel.current = false;
+    panel.current?.querySelector<HTMLElement>("input")?.focus();
+  }, [mode]);
+
+  function goTo(next: Mode) {
+    focusPanel.current = true;
+    setMode(next);
+  }
+
+  // Patrón de pestañas: flechas, Inicio y Fin cambian de pestaña y solo la activa entra en el orden del Tab.
+  function onTabKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+    let next: TabMode | null = null;
+    if (event.key === "ArrowRight" || event.key === "ArrowLeft") next = selected === "login" ? "register" : "login";
+    else if (event.key === "Home") next = "login";
+    else if (event.key === "End") next = "register";
+    if (!next) return;
+    event.preventDefault();
+    setMode(next);
+    tabs.current[next]?.focus();
+  }
 
   return (
     <div className="citizen-access">
       <div className="access-tabs" role="tablist" aria-label="Acceso ciudadano">
-        <button type="button" role="tab" id="access-tab-login" aria-selected={mode !== "register"} aria-controls="access-panel" className={mode !== "register" ? "is-active" : ""} onClick={() => setMode("login")}>Ingresar</button>
-        <button type="button" role="tab" id="access-tab-register" aria-selected={mode === "register"} aria-controls="access-panel" className={mode === "register" ? "is-active" : ""} onClick={() => setMode("register")}>Crear cuenta</button>
+        <button ref={(element) => { tabs.current.login = element; }} type="button" role="tab" id="access-tab-login" aria-selected={selected === "login"} aria-controls="access-panel" tabIndex={selected === "login" ? 0 : -1} className={selected === "login" ? "is-active" : ""} onClick={() => setMode("login")} onKeyDown={onTabKeyDown}>Ingresar</button>
+        <button ref={(element) => { tabs.current.register = element; }} type="button" role="tab" id="access-tab-register" aria-selected={selected === "register"} aria-controls="access-panel" tabIndex={selected === "register" ? 0 : -1} className={selected === "register" ? "is-active" : ""} onClick={() => setMode("register")} onKeyDown={onTabKeyDown}>Crear cuenta</button>
       </div>
-      <div id="access-panel" role="tabpanel" aria-labelledby={mode === "register" ? "access-tab-register" : "access-tab-login"}>
-        {mode === "login" ? <LoginForm onNeedAccount={() => setMode("register")} onForgotPin={() => setMode("recover")} /> : null}
-        {mode === "register" ? <CitizenRegistrationForm onHaveAccount={() => setMode("login")} /> : null}
-        {mode === "recover" ? <CitizenPinRecoveryForm onBack={() => setMode("login")} /> : null}
+      <div ref={panel} id="access-panel" role="tabpanel" aria-labelledby={`access-tab-${selected}`}>
+        {mode === "login" ? <LoginForm onForgotPin={() => goTo("recover")} /> : null}
+        {mode === "register" ? <CitizenRegistrationForm onHaveAccount={() => goTo("login")} /> : null}
+        {mode === "recover" ? <CitizenPinRecoveryForm onBack={() => goTo("login")} /> : null}
       </div>
     </div>
   );
