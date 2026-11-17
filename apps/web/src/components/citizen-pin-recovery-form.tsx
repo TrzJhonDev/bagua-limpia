@@ -1,5 +1,6 @@
 "use client";
 
+import { SecretInput } from "@/components/secret-input";
 import { ArrowRight, Info } from "lucide-react";
 import { FormEvent, useState } from "react";
 import { normalizeResetCode, pinResetError } from "./citizen-account-state";
@@ -58,11 +59,11 @@ export function CitizenPinRecoveryForm({ onBack }: { onBack: () => void }) {
       <div className="field-row">
         <div>
           <label htmlFor="reset-pin">PIN nuevo</label>
-          <input id="reset-pin" type="password" inputMode="numeric" autoComplete="new-password" maxLength={6} value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, ""))} aria-describedby="reset-pin-help" disabled={pending} />
+          <SecretInput id="reset-pin" inputMode="numeric" autoComplete="new-password" maxLength={6} value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, ""))} aria-describedby="reset-pin-help" disabled={pending} />
         </div>
         <div>
           <label htmlFor="reset-pin-confirm">Repite tu PIN</label>
-          <input id="reset-pin-confirm" type="password" inputMode="numeric" autoComplete="new-password" maxLength={6} value={pinConfirm} onChange={(event) => setPinConfirm(event.target.value.replace(/\D/g, ""))} disabled={pending} />
+          <SecretInput id="reset-pin-confirm" inputMode="numeric" autoComplete="new-password" maxLength={6} value={pinConfirm} onChange={(event) => setPinConfirm(event.target.value.replace(/\D/g, ""))} disabled={pending} />
         </div>
       </div>
       <span id="reset-pin-help" className="field-help">6 números. No uses números repetidos o seguidos, ni partes de tu DNI.</span>

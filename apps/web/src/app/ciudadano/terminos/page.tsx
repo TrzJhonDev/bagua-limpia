@@ -1,3 +1,4 @@
+import { CitizenTopbar } from "@/components/citizen-topbar";
 import Link from "next/link";
 import { CitizenTermsAcceptance } from "@/components/citizen-terms-acceptance";
 import { requireCitizen } from "@/lib/server-auth";
@@ -6,6 +7,8 @@ export default async function CitizenTermsPage() {
   await requireCitizen();
 
   return (
+    <>
+    <CitizenTopbar />
     <main className="page-bg centered identity-page">
       <section className="lookup-card">
         <Link className="back-link compact" href="/ciudadano/inicio">← Volver al portal</Link>
@@ -15,5 +18,6 @@ export default async function CitizenTermsPage() {
         <CitizenTermsAcceptance />
       </section>
     </main>
+    </>
   );
 }

@@ -10,6 +10,7 @@
     "test": "node --test src/components/*.test.mjs"
   },
   "dependencies": {
+    "apexcharts": "4.7.0",
     "leaflet": "1.9.4",
     "leaflet.heat": "0.2.0",
     "leaflet.markercluster": "1.5.3",

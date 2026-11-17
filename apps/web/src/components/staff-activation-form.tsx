@@ -1,5 +1,6 @@
 "use client";
 
+import { SecretInput } from "@/components/secret-input";
 import { KeyRound } from "lucide-react";
 import { FormEvent, useEffect, useState } from "react";
 import type { LegalDocumentView } from "./citizen-account-state";
@@ -81,11 +82,11 @@ export function StaffActivationForm() {
         <span id="activate-code-help" className="field-help">Te lo entregó la municipalidad en persona. Es de un solo uso y vence a las 72 horas.</span>
       </label>
       <label htmlFor="activate-password">Crea tu contraseña
-        <input id="activate-password" type="password" autoComplete="new-password" maxLength={128} value={password} onChange={(event) => setPassword(event.target.value)} aria-describedby="activate-password-help" disabled={pending} />
+        <SecretInput id="activate-password" autoComplete="new-password" maxLength={128} value={password} onChange={(event) => setPassword(event.target.value)} aria-describedby="activate-password-help" disabled={pending} />
         <span id="activate-password-help" className="field-help">Entre 12 y 128 caracteres. Puede ser una frase. No uses tu DNI.</span>
       </label>
       <label htmlFor="activate-password-confirm">Repite tu contraseña
-        <input id="activate-password-confirm" type="password" autoComplete="new-password" maxLength={128} value={passwordConfirm} onChange={(event) => setPasswordConfirm(event.target.value)} disabled={pending} />
+        <SecretInput id="activate-password-confirm" autoComplete="new-password" maxLength={128} value={passwordConfirm} onChange={(event) => setPasswordConfirm(event.target.value)} disabled={pending} />
       </label>
 
       {documents ? (

@@ -1,9 +1,14 @@
 "use client";
 
 import { AlertCircle, ListFilter, Search, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { categoryBarOptions, categoryChartHeight, statusDonutOptions, timelineOptions, weekdayLabels, weekdayOptions, weekdayTotals, type TimelinePoint } from "./admin-dashboard-charts";
 import { attentionItems, categoryBars, statusShares, statusSummaryText } from "./admin-dashboard-state";
+import { presetRange } from "./admin-reports-state";
+import { ApexChart } from "./apex-chart";
+
+const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api";
 
 type IncidentStatus =
   | "REPORTED"
@@ -85,6 +90,27 @@ export function AdminIncidentsDashboard({
     });
   }, [category, dateFrom, incidents, search, status]);
 
+  // Evolución de los últimos 30 días: solo la ve quien puede abrir los reportes (supervisión y administración).
+  const [timeline, setTimeline] = useState<TimelinePoint[] | "error" | null>(null);
+  useEffect(() => {
+    if (!showPendingConfirmation) return;
+    const controller = new AbortController();
+    const { from, to } = presetRange("30d");
+    fetch(`${apiUrl}/admin/reports/summary?from=${from}&to=${to}`, { credentials: "include", cache: "no-store", signal: controller.signal })
+      .then((response) => (response.ok ? response.json() : Promise.reject(new Error("reporte"))))
+      .then((data: { timeline?: { points: TimelinePoint[] } }) => setTimeline(data.timeline?.points ?? "error"))
+      .catch(() => { if (!controller.signal.aborted) setTimeline("error"); });
+    return () => controller.abort();
+  }, [showPendingConfirmation]);
+
+  const shares = useMemo(() => statusShares(summary?.byStatus ?? [], summary?.total ?? 0), [summary]);
+  const donutOptions = useMemo(() => statusDonutOptions(shares, summary?.total ?? 0), [shares, summary]);
+  const bars = useMemo(() => categoryBars(summary?.categories ?? []), [summary]);
+  const barOptions = useMemo(() => categoryBarOptions(bars), [bars]);
+  const timelineChart = useMemo(() => (Array.isArray(timeline) ? timelineOptions(timeline) : null), [timeline]);
+  const weekdayTotalsData = useMemo(() => (Array.isArray(timeline) ? weekdayTotals(timeline) : null), [timeline]);
+  const weekdayChart = useMemo(() => (weekdayTotalsData ? weekdayOptions(weekdayTotalsData) : null), [weekdayTotalsData]);
+
   const hasActiveFilters = Boolean(search || dateFrom || status !== "all" || category !== "all");
 
   function clearFilters() {
@@ -106,25 +132,39 @@ export function AdminIncidentsDashboard({
     );
   }
 
-  const shares = statusShares(summary.byStatus, summary.total);
   const attention = attentionItems({ byStatus: summary.byStatus, pendingConfirmation: summary.pendingConfirmation, canManage: showPendingConfirmation });
-  const bars = categoryBars(summary.categories);
 
   return (
     <div className="admin-dashboard-content">
-      <div className="ops-top">
+      <div className={`ops-top${showPendingConfirmation ? "" : " ops-top-single"}`}>
+        {showPendingConfirmation ? (
+          <section className="ops-panel" aria-labelledby="timeline-heading">
+            <div className="ops-panel-head">
+              <h2 id="timeline-heading">Incidencias de los últimos 30 días</h2>
+              <Link className="text-link" href="/admin/reportes">Ver reportes</Link>
+            </div>
+            {timeline === "error" ? (
+              <p className="dashboard-empty-copy">No se pudo cargar la evolución del periodo. Revisa los reportes para más detalle.</p>
+            ) : timelineChart ? (
+              <ApexChart options={timelineChart} height={240} label="Incidencias registradas y resueltas por día en los últimos 30 días" />
+            ) : (
+              <div className="chart-skeleton" aria-hidden="true" />
+            )}
+            {weekdayChart && weekdayTotalsData ? (
+              <div className="ops-weekday">
+                <h3>Registradas por día de la semana</h3>
+                <ApexChart options={weekdayChart} height={120} label={`Incidencias registradas por día de la semana: ${weekdayTotalsData.map((value, index) => `${weekdayLabels[index]} ${value}`).join(", ")}`} />
+              </div>
+            ) : null}
+          </section>
+        ) : null}
+
         <section className="ops-panel" aria-labelledby="status-heading">
           <h2 id="status-heading">Estado de las incidencias</h2>
-          <p className="ops-total">
-            <strong>{summary.total}</strong>
-            <span>{summary.total === 1 ? "incidencia registrada" : "incidencias registradas"}</span>
-          </p>
           {summary.total > 0 ? (
             <>
-              <div className="ops-bar" role="img" aria-label={statusSummaryText(shares, summary.total)}>
-                {shares.filter((share) => share.count > 0).map((share) => (
-                  <span key={share.status} className={`seg seg-${share.status.toLowerCase()}`} style={{ flexGrow: share.count }} title={`${share.label}: ${share.count}`} />
-                ))}
+              <div className="ops-donut">
+                <ApexChart options={donutOptions} height={230} label={statusSummaryText(shares, summary.total)} />
               </div>
               <ul className="ops-legend">
                 {shares.map((share) => (
@@ -141,7 +181,9 @@ export function AdminIncidentsDashboard({
             <p className="dashboard-empty-copy">Los contadores aparecerán cuando se registre la primera incidencia.</p>
           )}
         </section>
+      </div>
 
+      <div className="ops-row">
         <section className="ops-panel ops-attention" aria-labelledby="attention-heading">
           <h2 id="attention-heading">Requiere atención</h2>
           {attention.length > 0 ? (
@@ -161,23 +203,16 @@ export function AdminIncidentsDashboard({
             </p>
           )}
         </section>
-      </div>
 
-      <section className="ops-panel" aria-labelledby="categories-heading">
-        <h2 id="categories-heading">Por categoría</h2>
-        {bars.length > 0 ? (
-          <ul className="report-bars">
-            {bars.map((bar) => (
-              <li key={bar.id}>
-                <div className="report-bar-head"><span>{bar.name}</span><strong>{bar.count}</strong></div>
-                <div className="report-bar-track" role="presentation"><span style={{ width: `${bar.share}%` }} /></div>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="dashboard-empty-copy">Todavía no hay incidencias para distribuir por categoría.</p>
-        )}
-      </section>
+        <section className="ops-panel" aria-labelledby="categories-heading">
+          <h2 id="categories-heading">Por categoría</h2>
+          {bars.length > 0 ? (
+            <ApexChart options={barOptions} height={categoryChartHeight(bars.length)} label={`Incidencias por categoría: ${bars.map((bar) => `${bar.name} ${bar.count}`).join(", ")}`} />
+          ) : (
+            <p className="dashboard-empty-copy">Todavía no hay incidencias para distribuir por categoría.</p>
+          )}
+        </section>
+      </div>
 
       <section className="incidents-section" aria-labelledby="incidents-heading">
         <div className="section-heading-row">

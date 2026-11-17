@@ -1,5 +1,6 @@
 "use client";
 
+import { SecretInput } from "@/components/secret-input";
 import { ArrowRight, FlaskConical } from "lucide-react";
 import { FormEvent, useEffect, useState } from "react";
 import { registrationError, toAcceptedDocuments, toggleKey, type LegalDocumentView } from "./citizen-account-state";
@@ -88,11 +89,11 @@ export function CitizenRegistrationForm({ onHaveAccount }: { onHaveAccount: () =
       <div className="field-row">
         <div>
           <label htmlFor="register-pin">PIN de 6 números</label>
-          <input id="register-pin" type="password" inputMode="numeric" autoComplete="new-password" maxLength={6} value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, ""))} aria-describedby="register-pin-help" disabled={pending} />
+          <SecretInput id="register-pin" inputMode="numeric" autoComplete="new-password" maxLength={6} value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, ""))} aria-describedby="register-pin-help" disabled={pending} />
         </div>
         <div>
           <label htmlFor="register-pin-confirm">Repite tu PIN</label>
-          <input id="register-pin-confirm" type="password" inputMode="numeric" autoComplete="new-password" maxLength={6} value={pinConfirm} onChange={(event) => setPinConfirm(event.target.value.replace(/\D/g, ""))} disabled={pending} />
+          <SecretInput id="register-pin-confirm" inputMode="numeric" autoComplete="new-password" maxLength={6} value={pinConfirm} onChange={(event) => setPinConfirm(event.target.value.replace(/\D/g, ""))} disabled={pending} />
         </div>
       </div>
       <span id="register-pin-help" className="field-help">No uses números repetidos o seguidos, ni partes de tu DNI.</span>

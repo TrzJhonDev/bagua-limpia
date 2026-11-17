@@ -1,5 +1,6 @@
 "use client";
 
+import { SecretInput } from "@/components/secret-input";
 import { LogIn } from "lucide-react";
 import { FormEvent, useRef, useState } from "react";
 
@@ -39,7 +40,7 @@ export function MunicipalLoginForm() {
   return (
     <form className="lookup-form" onSubmit={submit} noValidate aria-busy={pending}>
       <label htmlFor="staff-dni">DNI del personal<input ref={dniInput} id="staff-dni" inputMode="numeric" autoComplete="username" maxLength={8} value={dni} onChange={(event) => setDni(event.target.value.replace(/\D/g, ""))} aria-invalid={Boolean(error)} aria-describedby={error ? "staff-login-error" : undefined} placeholder="8 dígitos" /></label>
-      <label htmlFor="staff-password">Contraseña<input ref={passwordInput} id="staff-password" type="password" autoComplete="current-password" minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} aria-invalid={Boolean(error)} aria-describedby={error ? "staff-login-error" : undefined} placeholder="Tu contraseña" /></label>
+      <label htmlFor="staff-password">Contraseña<SecretInput ref={passwordInput} id="staff-password" autoComplete="current-password" minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} aria-invalid={Boolean(error)} aria-describedby={error ? "staff-login-error" : undefined} placeholder="Tu contraseña" /></label>
       {error && <span id="staff-login-error" className="field-error" role="alert">{error}</span>}
       <button className="button primary full" type="submit" disabled={pending}><LogIn size={19} aria-hidden="true" /> {pending ? "Verificando…" : "Ingresar al panel"}</button>
     </form>

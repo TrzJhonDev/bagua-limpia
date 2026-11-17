@@ -1,5 +1,6 @@
 "use client";
 
+import { SecretInput } from "@/components/secret-input";
 import { ArrowRight } from "lucide-react";
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 import { loginError } from "./citizen-account-state";
@@ -49,7 +50,7 @@ function LoginForm({ onForgotPin }: { onForgotPin: () => void }) {
       <label htmlFor="citizen-dni">DNI</label>
       <input ref={dniInput} id="citizen-dni" name="dni" inputMode="numeric" autoComplete="username" maxLength={8} value={dni} onChange={(event) => setDni(event.target.value.replace(/\D/g, ""))} aria-invalid={Boolean(error)} placeholder="8 dígitos" disabled={pending} />
       <label htmlFor="citizen-pin">PIN</label>
-      <input id="citizen-pin" name="pin" type="password" inputMode="numeric" autoComplete="current-password" maxLength={6} value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, ""))} aria-invalid={Boolean(error)} aria-describedby={error ? "citizen-login-error" : "citizen-pin-help"} placeholder="6 números" disabled={pending} />
+      <SecretInput id="citizen-pin" name="pin" inputMode="numeric" autoComplete="current-password" maxLength={6} value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, ""))} aria-invalid={Boolean(error)} aria-describedby={error ? "citizen-login-error" : "citizen-pin-help"} placeholder="6 números" disabled={pending} />
       <span id="citizen-pin-help" className="field-help">El PIN de 6 números que elegiste al crear tu cuenta.</span>
       {error ? <span id="citizen-login-error" className="field-error" role="alert">{error}</span> : null}
       <button className="button primary full" type="submit" disabled={pending}>{pending ? "Ingresando…" : "Ingresar"} <ArrowRight size={19} aria-hidden="true" /></button>
