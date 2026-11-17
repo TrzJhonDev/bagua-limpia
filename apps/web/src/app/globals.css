@@ -1052,19 +1052,20 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--text); outline-
 @media (prefers-reduced-motion: reduce) { .sidebar[data-open="true"] .side-panel { animation: none; } }
 
 /* ---- Portal ciudadano ---- */
-.citizen-topbar { position: relative; z-index: 3; color: white; background: linear-gradient(135deg, var(--hero-deep), var(--hero-mid)); }
+.citizen-topbar { text-align: left; position: relative; z-index: 3; color: white; background: linear-gradient(135deg, var(--hero-deep), var(--hero-mid)); }
 .citizen-topbar-row { min-height: 76px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .citizen-topbar .brand-logo { width: 48px; height: 48px; }
 .citizen-logout { min-height: 44px; display: inline-flex; align-items: center; gap: 8px; padding: 0 16px; border: 1px solid rgba(255,255,255,.35); border-radius: var(--radius-sm); color: white; background: transparent; font: inherit; font-weight: 700; cursor: pointer; transition: background-color .15s ease, border-color .15s ease; }
 .citizen-logout svg { width: 18px; height: 18px; }
 .citizen-topbar + .page-bg { min-height: calc(100vh - 76px); }
-.citizen-hero { position: relative; color: white; background: radial-gradient(circle at 7% 12%, rgba(252,205,7,.16), transparent 22%), radial-gradient(circle at 86% 40%, rgba(75,188,102,.3), transparent 30%), linear-gradient(135deg, var(--hero-deep) 0%, var(--hero-mid) 56%, var(--action) 100%); border-radius: 0 0 40px 40px; overflow: clip; }
-.citizen-hero .citizen-topbar { background: transparent; }
-.citizen-hero-body { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: var(--space-5); align-items: end; padding: 28px 0 0; }
-.citizen-hero-body h1 { max-width: 14ch; margin-bottom: var(--space-3); font-size: clamp(2.2rem, 5.5vw, 3.6rem); }
-.citizen-hero-body p { max-width: 46ch; margin: 0 0 88px; color: #e1f2e5; font-size: 1.15rem; line-height: 1.55; }
-.citizen-hero-mascot { width: 100%; height: auto; max-height: 300px; margin-bottom: 0; object-fit: contain; object-position: bottom; filter: drop-shadow(0 14px 18px rgba(0,0,0,.25)); }
-.citizen-actions { position: relative; z-index: 2; display: grid; gap: var(--space-4); margin-top: -56px; padding-right: 270px; padding-bottom: 80px; }
+.citizen-home { min-height: 100vh; display: flex; flex-direction: column; }
+.citizen-hero { position: relative; flex: none; display: flex; flex-direction: column; min-height: 46vh; text-align: center; color: white; background: radial-gradient(circle at 7% 12%, rgba(252,205,7,.16), transparent 22%), radial-gradient(circle at 86% 40%, rgba(75,188,102,.3), transparent 30%), linear-gradient(135deg, var(--hero-deep) 0%, var(--hero-mid) 56%, var(--action) 100%); border-radius: 0 0 40px 40px; overflow: clip; }
+.citizen-hero .citizen-topbar { background: transparent; text-align: left; }
+.citizen-hero-body { flex: 1; display: grid; justify-items: center; align-content: center; padding: 24px 0 64px; }
+.citizen-hero-body h1 { max-width: 16ch; margin: 0 0 var(--space-3); font-size: clamp(2.2rem, 5.5vw, 3.6rem); text-wrap: balance; }
+.citizen-hero-body p { max-width: 46ch; margin: 0; color: #e1f2e5; font-size: 1.15rem; line-height: 1.55; }
+.citizen-hero-mascot { position: absolute; right: max(20px, calc((100% - 1160px) / 2)); bottom: 0; width: 190px; height: auto; filter: drop-shadow(0 14px 18px rgba(0,0,0,.25)); }
+.citizen-actions { flex: 1; display: grid; align-content: center; gap: var(--space-4); width: min(720px, calc(100% - 40px)); margin: 0 auto; padding: 40px 0 72px; }
 .citizen-primary { display: flex; align-items: center; justify-content: space-between; gap: var(--space-5); padding: 28px 32px; border-radius: var(--radius-lg); color: var(--text); background: var(--yellow); box-shadow: 0 18px 36px rgba(4,57,22,.24); transition: transform 160ms var(--ease-out); }
 .citizen-primary strong { display: block; margin-bottom: 4px; font-size: clamp(1.3rem, 3vw, 1.7rem); letter-spacing: -.02em; }
 .citizen-primary small { display: block; color: #4a4300; font-size: 1.02rem; line-height: 1.45; }
@@ -1084,12 +1085,10 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--text); outline-
   .citizen-logout:hover { background: rgba(255,255,255,.12); border-color: white; }
 }
 .citizen-topbar a:focus-visible, .citizen-topbar button:focus-visible, .citizen-primary:focus-visible { outline: 3px solid var(--yellow); outline-offset: 3px; }
-@media (max-width: 980px) { .citizen-actions { padding-right: 0; } .citizen-hero-body { grid-template-columns: minmax(0, 1fr) 180px; } }
+@media (max-width: 1180px) { .citizen-hero-mascot { display: none; } }
 @media (max-width: 700px) {
-  .citizen-hero-body { grid-template-columns: minmax(0, 1fr); }
-  .citizen-hero-mascot { display: none; }
-  .citizen-actions { padding-right: 0; }
-  .citizen-hero-body p { margin-bottom: 76px; font-size: 1.02rem; }
+  .citizen-hero-body { padding: 20px 0 40px; }
+  .citizen-hero-body p { font-size: 1.02rem; }
   .citizen-secondary { grid-template-columns: 1fr; }
   .citizen-secondary a + a { border-left: 0; border-top: 1px solid var(--border); }
   .citizen-primary { padding: 22px 20px; }
@@ -1106,11 +1105,11 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--text); outline-
 
 /* ---- Acceso del personal ---- */
 .staff-gate { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-.staff-gate-intro { position: relative; overflow: clip; display: flex; flex-direction: column; gap: var(--space-4); padding: 64px clamp(32px, 6vw, 96px) 0; color: white; background: radial-gradient(circle at 8% 10%, rgba(252,205,7,.16), transparent 24%), radial-gradient(circle at 90% 55%, rgba(75,188,102,.3), transparent 32%), linear-gradient(150deg, var(--hero-deep) 0%, var(--hero-mid) 58%, var(--action) 100%); }
+.staff-gate-intro { position: relative; overflow: clip; container-type: inline-size; display: flex; flex-direction: column; gap: var(--space-4); padding: min(64px, 7vh) clamp(32px, 6vw, 96px) 60px; color: white; background: radial-gradient(circle at 8% 10%, rgba(252,205,7,.16), transparent 24%), radial-gradient(circle at 90% 55%, rgba(75,188,102,.3), transparent 32%), linear-gradient(150deg, var(--hero-deep) 0%, var(--hero-mid) 58%, var(--action) 100%); }
 .staff-gate-intro > img:first-child { width: 88px; height: auto; margin-bottom: var(--space-3); filter: drop-shadow(0 8px 14px rgba(0,0,0,.25)); }
 .staff-gate-intro h1 { max-width: 13ch; margin: 0; font-size: clamp(2.3rem, 4.6vw, 3.6rem); }
 .staff-gate-intro p { max-width: 38ch; margin: 0; color: #e1f2e5; font-size: 1.1rem; line-height: 1.6; }
-.staff-gate-mascot { width: min(300px, 62%); height: auto; margin-top: auto; align-self: flex-end; filter: drop-shadow(0 14px 18px rgba(0,0,0,.25)); }
+.staff-gate-mascot { width: auto; height: min(32vh, 320px); max-width: 62%; margin-top: auto; margin-bottom: 40px; align-self: flex-end; filter: drop-shadow(0 14px 18px rgba(0,0,0,.25)); }
 .staff-gate-form { display: grid; place-items: center; padding: 48px 28px; background: var(--background); }
 .staff-gate .lookup-card { width: min(420px, 100%); padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 @media (max-width: 950px) {
@@ -1135,3 +1134,9 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--text); outline-
 .apexcharts-datalabels text, .apexcharts-datalabel { fill: var(--text) !important; fill-opacity: 1 !important; opacity: 1 !important; }
 .ops-weekday { display: grid; gap: var(--space-2); margin-top: var(--space-2); padding-top: var(--space-4); border-top: 1px solid var(--border); }
 .ops-weekday h3 { margin: 0; color: var(--text-soft); font-size: .95rem; letter-spacing: -.01em; }
+.staff-gate-road { position: absolute; inset: auto 0 0 0; height: 60px; background: linear-gradient(180deg, rgba(0,0,0,.28), rgba(0,0,0,.4)); }
+.staff-gate-road::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 3px; margin-top: 8px; background: repeating-linear-gradient(90deg, var(--yellow) 0 34px, transparent 34px 68px); opacity: .85; }
+.staff-gate-truck { position: absolute; right: -200px; bottom: 14px; width: 150px; height: auto; filter: drop-shadow(0 6px 8px rgba(0,0,0,.35)); animation: truck-drive 22s linear infinite; }
+@keyframes truck-drive { to { transform: translateX(calc(-100cqw - 220px)); } }
+@media (prefers-reduced-motion: reduce) { .staff-gate-truck { right: 28px; animation: none; } }
+@media (max-width: 950px) { .staff-gate-road { display: none; } }
