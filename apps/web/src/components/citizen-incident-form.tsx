@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Camera, Trash2 } from "lucide-react";
+import { Camera, CheckCircle2, FlaskConical, Trash2 } from "lucide-react";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { CitizenLocationPicker } from "./citizen-location-picker";
 import { beginIncidentSubmission, createIncidentSubmissionState, finishIncidentSubmission } from "./incident-submission-state";
@@ -45,6 +45,8 @@ export function CitizenIncidentForm() {
   const [errors, setErrors] = useState<FormErrors>({});
   const [photoError, setPhotoError] = useState("");
   const [formMessage, setFormMessage] = useState("");
+  const [submitted, setSubmitted] = useState<{ code: string; synthetic: boolean } | null>(null);
+  const confirmation = useRef<HTMLElement>(null);
   const categoryInput = useRef<HTMLSelectElement>(null);
   const descriptionInput = useRef<HTMLTextAreaElement>(null);
   const photoInput = useRef<HTMLInputElement>(null);
@@ -100,6 +102,10 @@ export function CitizenIncidentForm() {
     void loadLocalSandboxAvailability();
     return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    if (submitted) confirmation.current?.focus();
+  }, [submitted]);
 
   useEffect(
     () => () => {
@@ -224,9 +230,8 @@ export function CitizenIncidentForm() {
       }
 
       confirmed = true;
-      setFormMessage(body.incident.synthetic === false
-        ? `Incidencia ${body.incident.code} registrada. Puedes seguir su estado en «Mis reportes».`
-        : `Incidencia ${body.incident.code} guardada solo en la base local de pruebas. No fue enviada al municipio.`);
+      setFormMessage("");
+      setSubmitted({ code: body.incident.code, synthetic: body.incident.synthetic !== false });
       setCategory("");
       setDescription("");
       setReference("");
@@ -245,6 +250,29 @@ export function CitizenIncidentForm() {
       submissionState.current = finishIncidentSubmission(submissionState.current, confirmed);
       setSubmitting(false);
     }
+  }
+
+  if (submitted) {
+    return (
+      <section className="report-form submit-success" ref={confirmation} tabIndex={-1} aria-labelledby="incident-success-title">
+        <CheckCircle2 className="submit-success-icon" size={44} aria-hidden="true" />
+        <h2 id="incident-success-title">{submitted.synthetic ? "Prueba guardada" : "¡Incidencia registrada!"}</h2>
+        <p>Código de seguimiento</p>
+        <code className="submit-success-code">{submitted.code}</code>
+        {submitted.synthetic ? (
+          <p className="identity-simulated" role="note">
+            <FlaskConical size={16} aria-hidden="true" />
+            <span>Se guardó solo en la base local de pruebas. <strong>No fue enviada al municipio.</strong></span>
+          </p>
+        ) : (
+          <p>Guarda este código: con él puedes consultar cada avance de la atención.</p>
+        )}
+        <div className="submit-success-actions">
+          <Link className="button primary" href={`/ciudadano/reportes/${encodeURIComponent(submitted.code)}`}>Ver mi reporte</Link>
+          <button className="button secondary" type="button" onClick={() => setSubmitted(null)}>Registrar otra incidencia</button>
+        </div>
+      </section>
+    );
   }
 
   return (

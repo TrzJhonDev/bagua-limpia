@@ -173,6 +173,12 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--text); outline-
 .location-sandbox-action { display: grid; justify-items: start; gap: var(--space-1); padding-top: var(--space-2); border-top: 1px dashed #9db6a2; }
 .location-sandbox-action small, .location-attribution { margin: 0; color: var(--muted); font-size: .75rem; line-height: 1.45; }
 .leaflet-container a { color: var(--primary-dark); }
+.submit-success { justify-items: center; text-align: center; padding-block: 44px; outline: none; }
+.submit-success h2 { margin: 0; }
+.submit-success p { margin: 0; color: var(--muted); line-height: 1.55; }
+.submit-success-icon { color: var(--primary); }
+.submit-success-code { max-width: 100%; padding: 10px 16px; border: 1px solid #b9dcc1; border-radius: var(--radius-md); color: var(--primary-dark); background: var(--primary-soft); font-size: 1.15rem; font-weight: 800; letter-spacing: .06em; overflow-wrap: anywhere; }
+.submit-success-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); margin-top: var(--space-2); }
 .form-feedback { margin: -6px 0 0; color: var(--muted); font-size: .88rem; line-height: 1.55; text-align: center; }
 .form-guide { position: sticky; top: 28px; padding: 26px; border-radius: 26px; background: #fff6da; box-shadow: var(--shadow); }
 .form-guide img { display: block; width: min(230px, 90%); margin: -12px auto 8px; }
