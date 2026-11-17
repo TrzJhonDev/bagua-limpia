@@ -310,6 +310,27 @@ describe("IncidentsService", () => {
     ]);
   });
 
+  it("si dos envíos simultáneos usan la misma clave, devuelve la incidencia que ganó en lugar de un error", async () => {
+    const requestFingerprint = createHash("sha256")
+      .update(JSON.stringify({
+        categoryId: input.categoryId,
+        description: input.description,
+        addressReference: input.addressReference ?? null,
+        latitude: input.location.latitude,
+        longitude: input.location.longitude,
+      }))
+      .digest("hex");
+    const winner = { requestFingerprint, incident: { publicCode: "BL-L-2026-GANADOR", status: IncidentStatus.REPORTED, createdAt: new Date(0) } };
+    const db = {
+      $queryRawUnsafe: resolvedMock([{ databaseName: "bagua_limpia_dev" }]),
+      incidentSubmissionRequest: { findUnique: resolvedMock(winner) },
+      $transaction: async () => { throw Object.assign(new Error("unique"), { code: "P2002" }); },
+    };
+    const service = createService(db, { INCIDENT_CREATION_MODE: "local-sandbox", INCIDENT_LOCAL_SANDBOX_CITIZEN_IDS: citizenId });
+
+    await expect(service.create(citizenId, idempotencyKey, input)).resolves.toMatchObject({ incident: { code: "BL-L-2026-GANADOR" } });
+  });
+
   it("devuelve 503 cuando la creación está deshabilitada", async () => {
     const { service } = createSubject();
 

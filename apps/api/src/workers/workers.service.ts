@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { AuthCryptoService } from "../auth/auth-crypto.service";
-import type { UserRole } from "../generated/prisma/client";
+import { IncidentStatus, type UserRole } from "../generated/prisma/client";
 import type { PersonLookup } from "../identity/identity-provider";
 import { IdentityVerificationService } from "../identity/identity-verification.service";
 import { PrismaService } from "../prisma/prisma.service";
@@ -11,6 +11,7 @@ import type { InviteWorkerDto, UpdateWorkerDto } from "./dto/manage-worker.dto";
 export type WorkerStatus = "active" | "invited" | "invitation-expired" | "deactivated";
 
 const PREVIEW_TTL_MS = 10 * 60_000;
+const CLOSED_INCIDENT_STATUSES: IncidentStatus[] = [IncidentStatus.RESOLVED, IncidentStatus.REJECTED];
 
 const workerSelect = {
   id: true,
@@ -18,7 +19,9 @@ const workerSelect = {
   active: true,
   createdAt: true,
   role: { select: { code: true } },
-  _count: { select: { assignments: { where: { active: true } } } },
+  // Solo cuentan las incidencias abiertas: una resuelta o rechazada ya no se puede reasignar, así que no debe
+  // impedir desactivar la cuenta ni inflar la carga de trabajo.
+  _count: { select: { assignments: { where: { active: true, incident: { is: { status: { notIn: CLOSED_INCIDENT_STATUSES } } } } } } },
   invitations: {
     where: { usedAt: null, revokedAt: null },
     orderBy: { createdAt: "desc" },
@@ -233,6 +236,8 @@ export class WorkersService {
           // Al desactivar se cierran sus sesiones y se anulan sus códigos de activación pendientes.
           await transaction.authSession.updateMany({ where: { workerId, revokedAt: null }, data: { revokedAt: now } });
           await transaction.workerInvitation.updateMany({ where: { workerId, usedAt: null, revokedAt: null }, data: { revokedAt: now } });
+          // Las asignaciones que quedaban sobre incidencias ya cerradas se liberan (las abiertas bloquearon el paso anterior).
+          await transaction.incidentAssignment.updateMany({ where: { workerId, active: true }, data: { active: false, unassignedAt: now } });
         }
         await transaction.auditEvent.create({
           data: {

@@ -13,6 +13,7 @@ import { isSyntheticTestLocation, isWithinBaguaUrbanServiceArea } from "./locati
 import { completionState } from "./incident-completion";
 import { DEVELOPMENT_DATABASE_NAME, developmentDatabaseOptionsFromEnvironment, isDevelopmentDatabaseUrl } from "../config/development-database";
 import { citizenLegalDocuments } from "../legal/legal-documents";
+import { isRealCalendarDay } from "../common/calendar";
 
 export const ADMIN_MAP_POINT_LIMIT = 5000;
 export const ADMIN_HEATMAP_INCIDENT_LIMIT = 50000;
@@ -407,6 +408,9 @@ export class IncidentsService {
 
   // baseWhere omite el filtro de estados para poder mostrar cuántas hay en cada estado.
   private buildMapFilters(query: AdminIncidentMapQueryDto) {
+    if ((query.from && !isRealCalendarDay(query.from)) || (query.to && !isRealCalendarDay(query.to))) {
+      throw new BadRequestException("Las fechas del filtro no son válidas.");
+    }
     const from = query.from ? new Date(`${query.from}T00:00:00.000${LIMA_UTC_OFFSET}`) : undefined;
     const to = query.to ? new Date(`${query.to}T23:59:59.999${LIMA_UTC_OFFSET}`) : undefined;
     if ((from && Number.isNaN(from.getTime())) || (to && Number.isNaN(to.getTime()))) {
@@ -631,8 +635,9 @@ export class IncidentsService {
 
         const changedAt = new Date();
         await transaction.incident.update({
-          where: { id: current.id },
+          where: { id: current.id, status: current.status },
           data: { status: input.status, updatedAt: changedAt },
+          // Si otra persona cambió el estado mientras tanto, esta actualización no encuentra la fila (P2025 → 409).
         });
         await transaction.incidentHistory.create({
           data: {
@@ -682,7 +687,7 @@ export class IncidentsService {
           throw new ForbiddenException("Solo la persona asignada puede iniciar la atención de esta incidencia.");
         }
         const now = new Date();
-        await transaction.incident.update({ where: { id: incident.id }, data: { status: IncidentStatus.IN_PROGRESS, updatedAt: now } });
+        await transaction.incident.update({ where: { id: incident.id, status: incident.status }, data: { status: IncidentStatus.IN_PROGRESS, updatedAt: now } });
         await transaction.incidentHistory.create({
           data: {
             incidentId: incident.id,
@@ -1160,6 +1165,14 @@ export class IncidentsService {
         await this.photoStorage.remove(storedObjectKey).catch(() => undefined);
       }
       if (error instanceof HttpException) throw error;
+      if (this.readPersistenceErrorCode(error) === "P2002") {
+        // Dos envíos simultáneos con la misma clave: el otro ganó la carrera. Se devuelve su resultado.
+        const winner = await this.prisma.db.incidentSubmissionRequest.findUnique({
+          where: { citizenId_idempotencyKeyHash: { citizenId, idempotencyKeyHash } },
+          select: { requestFingerprint: true, incident: { select: { publicCode: true, status: true, createdAt: true } } },
+        }).catch(() => null);
+        if (winner?.requestFingerprint === requestFingerprint) return this.toCreatedIncidentResponse(winner.incident, policy.synthetic);
+      }
       throw new ServiceUnavailableException("No fue posible guardar la incidencia en la base local de pruebas.");
     }
   }
@@ -1449,6 +1462,11 @@ export class IncidentsService {
 
   private rethrowAdminIncidentError(error: unknown): never {
     if (error instanceof HttpException) throw error;
+    // Otra persona modificó la incidencia al mismo tiempo (estado distinto o asignación activa duplicada).
+    const code = this.readPersistenceErrorCode(error);
+    if (code === "P2025" || code === "P2002") {
+      throw new ConflictException("La incidencia cambió mientras la actualizabas. Recarga la página e inténtalo de nuevo.");
+    }
     throw new ServiceUnavailableException("No fue posible consultar o actualizar las incidencias municipales.");
   }
 

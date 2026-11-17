@@ -52,13 +52,15 @@ function subject(options: Options = {}) {
   const createdInvitations = resolvedMock({});
   const revokedInvitations = resolvedMock({ count: 1 });
   const revokedSessions = resolvedMock({ count: 1 });
+  const releasedAssignments = resolvedMock({ count: 0 });
   const audit = resolvedMock({});
   const updateWorker = resolvedMock(workerRecord({ active: false }));
   const lookupPerson = resolvedMock<PersonLookup>({ status: "UNAVAILABLE" });
+  const listQueries = resolvedMock([workerRecord()]);
   const db = {
     worker: {
       findUnique: async (args: { where: { dniHash?: string; id?: string } }) => args.where.dniHash ? options.existing ?? null : options.workerById ?? null,
-      findMany: resolvedMock([workerRecord()]),
+      findMany: listQueries,
       create: async (args: unknown) => {
         createdWorkers.push(args);
         if (options.createError) throw options.createError;
@@ -73,6 +75,7 @@ function subject(options: Options = {}) {
       count: async (args: { where: { usedAt?: unknown } }) => args.where.usedAt ? options.usedInvitations ?? 0 : options.totalInvitations ?? 0,
     },
     authSession: { updateMany: revokedSessions },
+    incidentAssignment: { updateMany: releasedAssignments },
     auditEvent: { create: audit },
     $transaction: async (callback: (client: unknown) => Promise<unknown>) => callback(db),
   };
@@ -94,6 +97,8 @@ function subject(options: Options = {}) {
     createdInvitations,
     revokedInvitations,
     revokedSessions,
+    releasedAssignments,
+    listQueries,
     audit,
     updateWorker,
     lookupPerson,
@@ -245,6 +250,15 @@ describe("WorkersService.update", () => {
     expect(result.worker.active).toBe(false);
     expect(s.revokedSessions.calls[0]?.[0]).toEqual({ where: { workerId: "worker-2", revokedAt: null }, data: { revokedAt: expect.any(Date) } });
     expect(s.revokedInvitations.calls[0]?.[0]).toEqual({ where: { workerId: "worker-2", usedAt: null, revokedAt: null }, data: { revokedAt: expect.any(Date) } });
+    // Libera las asignaciones sobre incidencias ya cerradas (las abiertas bloquean la desactivación).
+    expect(s.releasedAssignments.calls[0]?.[0]).toEqual({ where: { workerId: "worker-2", active: true }, data: { active: false, unassignedAt: expect.any(Date) } });
+  });
+
+  it("solo cuenta como carga las incidencias abiertas: una resuelta o rechazada no impide desactivar", async () => {
+    const s = subject({ workerById: workerRecord() });
+    await s.service.list();
+    const query = (s.listQueries.calls[0]?.[0] as { select: { _count: { select: { assignments: { where: unknown } } } } });
+    expect(query.select._count.select.assignments.where).toEqual({ active: true, incident: { is: { status: { notIn: ["RESOLVED", "REJECTED"] } } } });
   });
 
   it("no reactiva una cuenta que nunca se activó, pero sí una desactivada que ya estuvo activa", async () => {

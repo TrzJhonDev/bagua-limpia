@@ -82,8 +82,17 @@ describe("IncidentsService iniciar atención", () => {
     const { transaction, update, createHistory } = startTransaction(IncidentStatus.VERIFIED, operatorId);
     await serviceWithTransaction(transaction).startIncident({ id: operatorId, role: UserRole.OPERATOR }, code);
 
-    expect(update.calls[0]?.[0]).toEqual({ where: { id: "incident-id" }, data: expect.objectContaining({ status: IncidentStatus.IN_PROGRESS }) });
+    // El estado leído viaja en el filtro: si otra persona lo cambió a la vez, la actualización no encuentra la fila.
+    expect(update.calls[0]?.[0]).toEqual({ where: { id: "incident-id", status: IncidentStatus.VERIFIED }, data: expect.objectContaining({ status: IncidentStatus.IN_PROGRESS }) });
     expect(createHistory.calls.map((call) => (call[0] as { data: { isPublic: boolean } }).data.isPublic)).toEqual([false, true]);
+  });
+
+  it("si otra persona cambió el estado a la vez, responde un conflicto claro en lugar de un error genérico", async () => {
+    const { transaction } = startTransaction(IncidentStatus.VERIFIED, operatorId);
+    (transaction.incident as { update: unknown }).update = async () => { throw Object.assign(new Error("record not found"), { code: "P2025" }); };
+
+    await expect(serviceWithTransaction(transaction).startIncident({ id: operatorId, role: UserRole.OPERATOR }, code))
+      .rejects.toThrow(/cambió mientras la actualizabas/);
   });
 
   it("rechaza a un operario que no es el responsable, la falta de responsable y estados no iniciables", async () => {

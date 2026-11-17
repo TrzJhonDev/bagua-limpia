@@ -4,6 +4,7 @@ import { NestFactory } from "@nestjs/core";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
 import { AppModule } from "./app.module";
+import { spanishValidationException } from "./common/validation-messages";
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -20,6 +21,8 @@ async function bootstrap() {
     whitelist: true,
     forbidNonWhitelisted: true,
     transform: true,
+    // Mensajes de error de los formularios en español.
+    exceptionFactory: spanishValidationException,
   }));
 
   await app.listen(port);

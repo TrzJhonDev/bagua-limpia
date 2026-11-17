@@ -177,6 +177,7 @@ export function CitizenIncidentForm() {
     const nextErrors: FormErrors = {};
     if (!category) nextErrors.category = "Selecciona el tipo de incidencia.";
     if (!description.trim()) nextErrors.description = "Describe brevemente el problema para continuar.";
+    else if (description.trim().length < 10) nextErrors.description = "Describe el problema con al menos 10 caracteres para que el equipo pueda entenderlo.";
     if (!location) nextErrors.location = "Selecciona una ubicación dentro de Bagua Chica para continuar.";
 
     setErrors(nextErrors);
@@ -223,10 +224,10 @@ export function CitizenIncidentForm() {
       });
       const body = (await response.json().catch(() => ({}))) as {
         incident?: { code: string; localSandbox: boolean; synthetic?: boolean };
-        message?: string;
+        message?: string | string[];
       };
       if (!response.ok || !body.incident) {
-        throw new Error(body.message ?? "No fue posible guardar la incidencia de prueba.");
+        throw new Error(Array.isArray(body.message) ? body.message.join(" ") : body.message ?? "No fue posible guardar la incidencia de prueba.");
       }
 
       confirmed = true;
