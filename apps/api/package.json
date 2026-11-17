@@ -2,6 +2,9 @@
   "name": "@bagua-limpia/api",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
     "dev": "nest start --watch",
     "build": "prisma generate && nest build",
