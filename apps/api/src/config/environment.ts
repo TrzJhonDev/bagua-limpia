@@ -11,6 +11,7 @@ export interface ValidatedEnvironment extends NodeJS.ProcessEnv {
   DATABASE_URL: string;
   DIRECT_URL: string;
   DEVELOPMENT_DATABASE_ALLOW_REMOTE: "true" | "false";
+  AUTH_COOKIE_SECURE: "true" | "false";
   INCIDENT_CREATION_ENABLED: "true" | "false";
   INCIDENT_CREATION_MODE: IncidentCreationMode;
   INCIDENT_IDEMPOTENCY_TTL_HOURS: string;
@@ -173,6 +174,7 @@ export function validateEnvironment(input: Record<string, unknown>): ValidatedEn
     DATABASE_URL: databaseUrl,
     DIRECT_URL: directUrl,
     DEVELOPMENT_DATABASE_ALLOW_REMOTE: allowRemoteDevelopmentDatabase,
+    AUTH_COOKIE_SECURE: parseBoolean(env.AUTH_COOKIE_SECURE, false, "AUTH_COOKIE_SECURE"),
     INCIDENT_CREATION_ENABLED: parseBoolean(
       env.INCIDENT_CREATION_ENABLED,
       false,

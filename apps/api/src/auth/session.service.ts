@@ -17,7 +17,8 @@ export class SessionService {
     config: ConfigService,
   ) {
     this.cookieName = config.get<string>("SESSION_COOKIE_NAME", "bagua_session");
-    this.secureCookie = config.get<string>("NODE_ENV") === "production";
+    // En producción la cookie siempre es segura. AUTH_COOKIE_SECURE=true la fuerza también en un entorno de pruebas publicado por HTTPS.
+    this.secureCookie = config.get<string>("NODE_ENV") === "production" || config.get<string>("AUTH_COOKIE_SECURE") === "true";
     this.ttlMilliseconds = Number(config.get<string>("SESSION_TTL_MINUTES", "480")) * 60_000;
   }
 

@@ -1,12 +1,13 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
+import { serverApiUrl } from "./api-url";
 
 type CitizenPrincipal = { kind: "citizen"; id: string; identityVerified: boolean };
 type WorkerPrincipal = { kind: "worker"; id: string; fullName: string; role: "OPERATOR" | "SUPERVISOR" | "ADMIN" };
 type Principal = CitizenPrincipal | WorkerPrincipal;
 
-const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api";
+const apiUrl = serverApiUrl;
 
 // Una sola consulta de sesión por solicitud, aunque la pidan la página y la barra lateral.
 const readPrincipal = cache(async (): Promise<Principal | null> => {

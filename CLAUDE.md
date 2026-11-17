@@ -98,4 +98,4 @@ Cuentas del personal: `infrastructure/scripts/create-admin.ps1` (pregunta el rol
 
 ## Más documentación
 
-`README.md`, `TECNOLOGIAS.md`, `docs/FLUJO_INCIDENCIAS.md` (quién hace qué en cada estado), `docs/METRICAS_Y_REPORTES.md` (métricas, cómo se calculan y exportación), `docs/BASE_DATOS.md`, `docs/AUTENTICACION.md`, `docs/IDENTIDAD_VISUAL.md` (paleta de colores y uso de las mascotas para trabajo de interfaz).
+`README.md`, `TECNOLOGIAS.md`, `docs/FLUJO_INCIDENCIAS.md` (quién hace qué en cada estado), `docs/METRICAS_Y_REPORTES.md` (métricas, cómo se calculan y exportación), `docs/DESPLIEGUE_VERCEL.md` (publicar web y API en Vercel como entorno de pruebas), `docs/BASE_DATOS.md`, `docs/AUTENTICACION.md`, `docs/IDENTIDAD_VISUAL.md` (paleta de colores y uso de las mascotas para trabajo de interfaz).

@@ -9,7 +9,8 @@ import { spanishValidationException } from "./common/validation-messages";
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   const config = app.get(ConfigService);
-  const port = config.get<number>("API_PORT", 3001);
+  // Vercel (y otros alojamientos) indican el puerto con PORT; en local se usa API_PORT.
+  const port = Number(process.env.PORT) || config.get<number>("API_PORT", 3001);
   const webOrigin = config.get<string>("WEB_ORIGIN", "http://localhost:3000");
 
   app.getHttpAdapter().getInstance().set("trust proxy", Number(config.get<string>("TRUST_PROXY_HOPS", "0")));

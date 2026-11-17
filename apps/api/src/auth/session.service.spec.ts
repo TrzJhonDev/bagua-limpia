@@ -3,7 +3,7 @@ import type { PrismaService } from "../prisma/prisma.service";
 import type { AuthCryptoService } from "./auth-crypto.service";
 import { SessionService } from "./session.service";
 
-function serviceWithSession(session: unknown, environment = "development") {
+function serviceWithSession(session: unknown, environment = "development", extra: Record<string, string> = {}) {
   const prisma = {
     db: {
       authSession: {
@@ -14,7 +14,7 @@ function serviceWithSession(session: unknown, environment = "development") {
   } as unknown as PrismaService;
   const crypto = { hashToken: () => "a".repeat(64) } as unknown as AuthCryptoService;
   const config = {
-    get: (key: string, fallback?: string) => key === "NODE_ENV" ? environment : fallback,
+    get: (key: string, fallback?: string) => key === "NODE_ENV" ? environment : extra[key] ?? fallback,
   } as unknown as ConfigService;
   return new SessionService(prisma, crypto, config);
 }
@@ -33,5 +33,7 @@ describe("SessionService", () => {
   it("marca la cookie como Secure únicamente en producción", () => {
     expect(serviceWithSession(null, "development").cookieOptions().secure).toBe(false);
     expect(serviceWithSession(null, "production").cookieOptions().secure).toBe(true);
+    // Entorno de pruebas publicado por HTTPS: se fuerza con AUTH_COOKIE_SECURE.
+    expect(serviceWithSession(null, "development", { AUTH_COOKIE_SECURE: "true" }).cookieOptions().secure).toBe(true);
   });
 });

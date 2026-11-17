@@ -6,9 +6,10 @@ import {
   type AdminDashboardSummary
 } from "@/components/admin-incidents-dashboard";
 import { AdminNavigation } from "@/components/admin-navigation";
+import { serverApiUrl } from "@/lib/api-url";
 import { requireWorker } from "@/lib/server-auth";
 
-const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api";
+const apiUrl = serverApiUrl;
 
 async function loadDashboardSummary(): Promise<{
   summary: AdminDashboardSummary | null;
