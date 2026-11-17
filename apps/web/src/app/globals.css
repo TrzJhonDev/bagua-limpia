@@ -251,10 +251,15 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--text); outline-
 .portal-mascot { width: 100%; max-height: 520px; object-fit: contain; object-position: bottom; filter: drop-shadow(0 14px 18px rgba(6,55,25,.16)); }
 
 .admin-layout { min-height: 100vh; display: grid; grid-template-columns: 270px 1fr; }
-.sidebar { position: relative; display: flex; flex-direction: column; padding: 28px 22px; color: white; background: linear-gradient(180deg, #043916, #075b22); }
+.sidebar { position: sticky; top: 0; align-self: start; height: 100vh; overflow-y: auto; display: flex; flex-direction: column; padding: 28px 22px; color: white; background: linear-gradient(180deg, #043916, #075b22); }
 .admin-brand { display: flex; align-items: center; gap: 12px; }
+.sidebar-user { display: flex; align-items: center; gap: 10px; margin: 22px 0 0; padding: 10px 12px; border-radius: 13px; color: white; background: rgba(255,255,255,.1); }
+.sidebar-user svg { flex: 0 0 auto; width: 22px; height: 22px; color: var(--yellow); }
+.sidebar-user span { display: grid; min-width: 0; }
+.sidebar-user strong { overflow: hidden; font-size: .92rem; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar-user small { color: #cee5d3; font-size: .78rem; }
 .admin-brand img { width: 55px; height: 55px; object-fit: contain; }
-.sidebar nav { display: grid; gap: 8px; margin-top: 48px; }
+.sidebar nav { display: grid; gap: 8px; margin-top: 28px; }
 .side-link { min-height: 48px; display: flex; align-items: center; gap: 12px; padding: 13px 14px; border-radius: 13px; color: #cee5d3; font-weight: 700; }
 .side-link svg { width: 20px; }
 .side-link.active { color: white; background: rgba(255,255,255,.14); }
@@ -694,7 +699,8 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--text); outline-
   .form-guide { position: static; display: grid; grid-template-columns: 180px 1fr; align-items: center; }
   .form-guide img { grid-row: span 2; }
   .admin-layout { grid-template-columns: 1fr; }
-  .sidebar { position: sticky; top: 0; z-index: 20; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 18px; padding: 12px 20px; box-shadow: 0 8px 24px rgba(4,57,22,.18); }
+  .sidebar-user { display: none; }
+  .sidebar { position: sticky; top: 0; z-index: 20; align-self: stretch; height: auto; overflow: visible; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 18px; padding: 12px 20px; box-shadow: 0 8px 24px rgba(4,57,22,.18); }
   .admin-brand img { width: 44px; height: 44px; }
   .sidebar nav { display: flex; justify-content: center; gap: 6px; margin-top: 0; }
   .side-link { min-width: 0; white-space: nowrap; }

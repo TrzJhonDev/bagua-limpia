@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { cache } from "react";
 
 type CitizenPrincipal = { kind: "citizen"; id: string; identityVerified: boolean };
 type WorkerPrincipal = { kind: "worker"; id: string; fullName: string; role: "OPERATOR" | "SUPERVISOR" | "ADMIN" };
@@ -7,7 +8,8 @@ type Principal = CitizenPrincipal | WorkerPrincipal;
 
 const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api";
 
-async function readPrincipal(): Promise<Principal | null> {
+// Una sola consulta de sesión por solicitud, aunque la pidan la página y la barra lateral.
+const readPrincipal = cache(async (): Promise<Principal | null> => {
   const cookieStore = await cookies();
   const cookieHeader = cookieStore.getAll().map(({ name, value }) => `${name}=${value}`).join("; ");
   try {
@@ -20,6 +22,12 @@ async function readPrincipal(): Promise<Principal | null> {
   } catch {
     return null;
   }
+});
+
+// Nombre y rol de la persona del personal con sesión (para mostrarlos en el panel), o null.
+export async function readWorkerIdentity() {
+  const principal = await readPrincipal();
+  return principal?.kind === "worker" ? { fullName: principal.fullName, role: principal.role } : null;
 }
 
 export async function requireCitizen() {

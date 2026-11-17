@@ -1,11 +1,19 @@
-import { BarChart3, ClipboardCheck, ClipboardList, ClipboardPlus, Inbox, KeyRound, Map, Settings2, Tags, Users } from "lucide-react";
+import { BarChart3, ClipboardCheck, ClipboardList, ClipboardPlus, Inbox, KeyRound, Map, Settings2, Tags, UserRound, Users } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { LogoutButton } from "@/components/logout-button";
+import { readWorkerIdentity } from "@/lib/server-auth";
 
 type AdminSection = "dashboard" | "mine" | "pending" | "incidents" | "new-incident" | "map" | "pin-reset" | "categories" | "staff" | "settings";
 type WorkerRole = "OPERATOR" | "SUPERVISOR" | "ADMIN";
+
+const roleLabels: Record<WorkerRole, string> = { OPERATOR: "Operario", SUPERVISOR: "Supervisor", ADMIN: "Administrador" };
+
+// «ANA TORRES RIOS» → «Ana Torres Rios». Los nombres del registro de identidad vienen en mayúsculas.
+function displayName(fullName: string) {
+  return fullName.toLocaleLowerCase("es-PE").replace(/(^|\s)\p{L}/gu, (match) => match.toLocaleUpperCase("es-PE"));
+}
 
 function NavLink({ href, section, active, icon, label }: { href: string; section: AdminSection; active: AdminSection; icon: ReactNode; label: string }) {
   const current = section === active;
@@ -16,13 +24,20 @@ function NavLink({ href, section, active, icon, label }: { href: string; section
   );
 }
 
-export function AdminNavigation({ active, role }: { active: AdminSection; role: WorkerRole }) {
+export async function AdminNavigation({ active, role }: { active: AdminSection; role: WorkerRole }) {
+  const worker = await readWorkerIdentity();
   return (
     <aside className="sidebar">
       <Link className="admin-brand" href="/" aria-label="Bagua Limpia, volver al inicio">
         <Image src="/images/emblema-ggars.png" alt="" width={1330} height={1182} />
         <span><strong>Bagua Limpia</strong><small>Panel municipal</small></span>
       </Link>
+      {worker ? (
+        <p className="sidebar-user">
+          <UserRound aria-hidden="true" />
+          <span><strong title={displayName(worker.fullName)}>{displayName(worker.fullName)}</strong><small>{roleLabels[worker.role] ?? roleLabels[role]}</small></span>
+        </p>
+      ) : null}
       <nav aria-label="Panel municipal">
         <NavLink href="/admin" section="dashboard" active={active} icon={<BarChart3 aria-hidden="true" />} label="Dashboard" />
         <NavLink href="/admin/mis-incidencias" section="mine" active={active} icon={<Inbox aria-hidden="true" />} label="Mis incidencias" />
