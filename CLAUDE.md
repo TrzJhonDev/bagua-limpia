@@ -60,7 +60,7 @@ Cuentas del personal: `infrastructure/scripts/create-admin.ps1` (pregunta el rol
 
 **Advertencia sobre la versión de Next.js** (de `apps/web/AGENTS.md`): la versión instalada tiene cambios incompatibles respecto de lo que Claude conoce por su entrenamiento. Antes de escribir código de Next, lee la guía correspondiente en `apps/web/node_modules/next/dist/docs/`. `next dev` vuelve a agregar ese bloque a `AGENTS.md` (y modifica `next-env.d.ts`), así que esos cambios en el diff son ruido esperado.
 
-**Módulos de la API** (`apps/api/src`): `auth`, `incidents`, `identity`, `legal`, `workers`, `health`, `feature-flags`, `prisma`, `config`.
+**Módulos de la API** (`apps/api/src`): `auth`, `incidents`, `identity`, `legal`, `workers`, `citizen-recovery`, `reports`, `health`, `feature-flags`, `prisma`, `config`, `common`.
 - Las variables de entorno se validan al arrancar en `config/environment.ts` (se cargan desde `../../.env` y luego `apps/api/.env`). Las variables nuevas se agregan ahí y en `.env.example`.
 - El `ValidationPipe` global usa `whitelist` y `forbidNonWhitelisted`, así que todo campo de una solicitud debe declararse en un DTO con class-validator.
 - La autenticación usa sesiones en el servidor. El navegador recibe un token aleatorio en una cookie HttpOnly y la base guarda solo su SHA-256. Hay dos tipos de titular:
@@ -98,4 +98,4 @@ Cuentas del personal: `infrastructure/scripts/create-admin.ps1` (pregunta el rol
 
 ## Más documentación
 
-`README.md`, `TECNOLOGIAS.md`, `docs/FLUJO_INCIDENCIAS.md` (quién hace qué en cada estado), `docs/BASE_DATOS.md`, `docs/AUTENTICACION.md`, `docs/IDENTIDAD_VISUAL.md` (paleta de colores y uso de las mascotas para trabajo de interfaz).
+`README.md`, `TECNOLOGIAS.md`, `docs/FLUJO_INCIDENCIAS.md` (quién hace qué en cada estado), `docs/METRICAS_Y_REPORTES.md` (métricas, cómo se calculan y exportación), `docs/BASE_DATOS.md`, `docs/AUTENTICACION.md`, `docs/IDENTIDAD_VISUAL.md` (paleta de colores y uso de las mascotas para trabajo de interfaz).

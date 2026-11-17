@@ -1,11 +1,11 @@
-import { BarChart3, ClipboardCheck, ClipboardList, ClipboardPlus, Inbox, KeyRound, Map, Settings2, Tags, UserRound, Users } from "lucide-react";
+import { BarChart3, ChartColumn, ClipboardCheck, ClipboardList, ClipboardPlus, Inbox, KeyRound, Map, Settings2, Tags, UserRound, Users } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { LogoutButton } from "@/components/logout-button";
 import { readWorkerIdentity } from "@/lib/server-auth";
 
-type AdminSection = "dashboard" | "mine" | "pending" | "incidents" | "new-incident" | "map" | "pin-reset" | "categories" | "staff" | "settings";
+type AdminSection = "dashboard" | "mine" | "pending" | "incidents" | "new-incident" | "map" | "reports" | "pin-reset" | "categories" | "staff" | "settings";
 type WorkerRole = "OPERATOR" | "SUPERVISOR" | "ADMIN";
 
 const roleLabels: Record<WorkerRole, string> = { OPERATOR: "Operario", SUPERVISOR: "Supervisor", ADMIN: "Administrador" };
@@ -47,6 +47,9 @@ export async function AdminNavigation({ active, role }: { active: AdminSection; 
         <NavLink href="/admin/incidencias" section="incidents" active={active} icon={<ClipboardList aria-hidden="true" />} label="Incidencias" />
         <NavLink href="/admin/incidencias/nueva" section="new-incident" active={active} icon={<ClipboardPlus aria-hidden="true" />} label="Registrar incidencia" />
         <NavLink href="/admin/mapa" section="map" active={active} icon={<Map aria-hidden="true" />} label="Mapa" />
+        {role !== "OPERATOR" ? (
+          <NavLink href="/admin/reportes" section="reports" active={active} icon={<ChartColumn aria-hidden="true" />} label="Reportes" />
+        ) : null}
         {role !== "OPERATOR" ? (
           <NavLink href="/admin/restablecer-pin" section="pin-reset" active={active} icon={<KeyRound aria-hidden="true" />} label="Restablecer PIN" />
         ) : null}

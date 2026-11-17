@@ -59,6 +59,42 @@ function randomPoint(hotspots: { latitude: number; longitude: number }[]) {
   }
 }
 
+const HOUR_MS = 3_600_000;
+const between = (min: number, max: number) => min + Math.random() * (max - min);
+
+// Recorrido creíble de estados con horas de espera distintas, para que los reportes de tiempos tengan datos que mostrar.
+// Los instantes nunca pasan de «ahora». Todo es sintético y queda marcado como tal en la observación.
+function buildHistory(incidentId: string, status: IncidentStatus, createdAt: Date, now: number) {
+  const steps: IncidentStatus[] = [IncidentStatus.REPORTED];
+  if (status === IncidentStatus.REJECTED) steps.push(IncidentStatus.REJECTED);
+  else if (status !== IncidentStatus.REPORTED) steps.push(IncidentStatus.VERIFIED);
+  if (([IncidentStatus.IN_PROGRESS, IncidentStatus.RESOLVED, IncidentStatus.REOPENED] as IncidentStatus[]).includes(status)) steps.push(IncidentStatus.IN_PROGRESS);
+  if (([IncidentStatus.RESOLVED, IncidentStatus.REOPENED] as IncidentStatus[]).includes(status)) steps.push(IncidentStatus.RESOLVED);
+  if (status === IncidentStatus.REOPENED) steps.push(IncidentStatus.REOPENED);
+
+  let previous: IncidentStatus | null = null;
+  let at = createdAt.getTime();
+  return steps.map((step) => {
+    if (previous !== null) {
+      const wait = step === IncidentStatus.VERIFIED || step === IncidentStatus.REJECTED ? between(0.5, 24)
+        : step === IncidentStatus.IN_PROGRESS ? between(1, 36)
+        : step === IncidentStatus.RESOLVED ? between(2, 96)
+        : between(12, 72);
+      at = Math.min(now, at + wait * HOUR_MS);
+    }
+    const row = {
+      incidentId,
+      previousStatus: previous,
+      newStatus: step,
+      observation: "Registro sintético de carga; no corresponde a un reporte real.",
+      isPublic: true,
+      changedAt: new Date(at),
+    };
+    previous = step;
+    return row;
+  });
+}
+
 async function main() {
   const connectionString = process.env.DATABASE_URL?.trim();
   if (!connectionString) throw new Error("Falta DATABASE_URL en el .env local.");
@@ -115,13 +151,7 @@ async function main() {
           createdAt,
           updatedAt: createdAt,
         });
-        history.push({
-          incidentId: id,
-          newStatus: status,
-          observation: "Registro sintético de carga; no corresponde a un reporte real.",
-          isPublic: true,
-          changedAt: createdAt,
-        });
+        history.push(...buildHistory(id, status, createdAt, now));
       }
       await prisma.incident.createMany({ data: incidents });
       await prisma.incidentHistory.createMany({ data: history });
