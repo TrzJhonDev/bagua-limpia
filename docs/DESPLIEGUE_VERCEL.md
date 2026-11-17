@@ -6,7 +6,7 @@ Se publican **dos proyectos de Vercel desde este mismo repositorio**: la web y l
 
 ## Cómo se conectan
 
-El navegador solo habla con el dominio de la **web**. La web reenvía todo lo que empieza por `/api` a la API (`next.config.ts`, variable `API_INTERNAL_URL`). Gracias a eso la cookie de sesión es de primera parte y no hay problemas de CORS ni de `SameSite`. Los componentes de servidor de Next usan la misma variable para llamar a la API (`apps/web/src/lib/api-url.ts`).
+El navegador solo habla con el dominio de la **web**. La web reenvía todo lo que empieza por `/api` a la API (`apps/web/src/app/api/[...path]/route.ts`, variable `API_INTERNAL_URL`, que se lee al ejecutarse). Si falta, la propia web responde «falta la variable API_INTERNAL_URL». Gracias a eso la cookie de sesión es de primera parte y no hay problemas de CORS ni de `SameSite`. Los componentes de servidor de Next usan la misma variable para llamar a la API (`apps/web/src/lib/api-url.ts`).
 
 ```
 navegador → https://bagua-limpia-web.vercel.app/api/...  →  https://bagua-limpia-api.vercel.app/api/...
