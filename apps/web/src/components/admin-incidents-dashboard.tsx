@@ -1,20 +1,9 @@
 "use client";
 
-import {
-  AlertCircle,
-  AlertTriangle,
-  BadgeCheck,
-  CheckCircle2,
-  ClipboardCheck,
-  Clock3,
-  ListFilter,
-  RotateCcw,
-  Search,
-  X,
-  XCircle
-} from "lucide-react";
+import { AlertCircle, ListFilter, Search, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { attentionItems, categoryBars, statusShares, statusSummaryText } from "./admin-dashboard-state";
 
 type IncidentStatus =
   | "REPORTED"
@@ -49,15 +38,6 @@ const statusLabels: Record<IncidentStatus, string> = {
   REJECTED: "Rechazada",
   REOPENED: "Reabierta"
 };
-
-const statusMetrics = [
-  { status: "REPORTED", icon: AlertTriangle, tone: "amber" },
-  { status: "VERIFIED", icon: BadgeCheck, tone: "blue" },
-  { status: "IN_PROGRESS", icon: Clock3, tone: "violet" },
-  { status: "RESOLVED", icon: CheckCircle2, tone: "green" },
-  { status: "REJECTED", icon: XCircle, tone: "red" },
-  { status: "REOPENED", icon: RotateCcw, tone: "amber" }
-] as const;
 
 const dateFormatter = new Intl.DateTimeFormat("es-PE", {
   day: "2-digit",
@@ -105,17 +85,6 @@ export function AdminIncidentsDashboard({
     });
   }, [category, dateFrom, incidents, search, status]);
 
-  const counts = new Map(summary?.byStatus.map((item) => [item.status, item.count]) ?? []);
-  const metrics = summary ? [
-    { label: "Incidencias", value: summary.total, icon: ListFilter, tone: "neutral" },
-    ...statusMetrics.map((metric) => ({
-      label: statusLabels[metric.status],
-      value: counts.get(metric.status) ?? 0,
-      icon: metric.icon,
-      tone: metric.tone
-    }))
-  ] : [];
-
   const hasActiveFilters = Boolean(search || dateFrom || status !== "all" || category !== "all");
 
   function clearFilters() {
@@ -131,66 +100,80 @@ export function AdminIncidentsDashboard({
         <div className="empty-results dashboard-error" role="alert">
           <AlertCircle size={24} aria-hidden="true" />
           <h2>No se pudo cargar el resumen</h2>
-          <p>{error ?? "La API o MySQL no están disponibles temporalmente."}</p>
+          <p>{error ?? "El servicio no está disponible temporalmente."}</p>
         </div>
       </div>
     );
   }
 
+  const shares = statusShares(summary.byStatus, summary.total);
+  const attention = attentionItems({ byStatus: summary.byStatus, pendingConfirmation: summary.pendingConfirmation, canManage: showPendingConfirmation });
+  const bars = categoryBars(summary.categories);
+
   return (
     <div className="admin-dashboard-content">
-      {showPendingConfirmation && (summary.pendingConfirmation ?? 0) > 0 ? (
-        <Link className="pending-callout" href="/admin/por-confirmar">
-          <ClipboardCheck size={22} aria-hidden="true" />
-          <span>
-            <strong>{summary.pendingConfirmation} trabajo{summary.pendingConfirmation === 1 ? "" : "s"} por confirmar</strong>
-            <small>Los responsables los reportaron como terminados. Revísalos para cerrarlos o devolverlos.</small>
-          </span>
-          <span className="my-incident-open">Revisar</span>
-        </Link>
-      ) : null}
-      <section aria-labelledby="metrics-heading">
-        <div className="section-heading-row">
-          <div>
-            <p className="kicker">Resumen operativo</p>
-            <h2 id="metrics-heading">Estado de incidencias</h2>
-          </div>
-          <span className="demo-badge">Datos de MySQL</span>
-        </div>
-        <div className="stats-grid">
-          {metrics.map((metric) => {
-            const Icon = metric.icon;
-            return (
-              <article className="stat-card" key={metric.label}>
-                <div className={`icon-tile ${metric.tone}`} aria-hidden="true">
-                  <Icon size={20} />
-                </div>
-                <div>
-                  <span>{metric.label}</span>
-                  <strong>{metric.value}</strong>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      </section>
+      <div className="ops-top">
+        <section className="ops-panel" aria-labelledby="status-heading">
+          <h2 id="status-heading">Estado de las incidencias</h2>
+          <p className="ops-total">
+            <strong>{summary.total}</strong>
+            <span>{summary.total === 1 ? "incidencia registrada" : "incidencias registradas"}</span>
+          </p>
+          {summary.total > 0 ? (
+            <>
+              <div className="ops-bar" role="img" aria-label={statusSummaryText(shares, summary.total)}>
+                {shares.filter((share) => share.count > 0).map((share) => (
+                  <span key={share.status} className={`seg seg-${share.status.toLowerCase()}`} style={{ flexGrow: share.count }} title={`${share.label}: ${share.count}`} />
+                ))}
+              </div>
+              <ul className="ops-legend">
+                {shares.map((share) => (
+                  <li key={share.status}>
+                    <i className={`seg seg-${share.status.toLowerCase()}`} aria-hidden="true" />
+                    <span>{share.label}</span>
+                    <strong>{share.count}</strong>
+                    <small>{share.percent} %</small>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p className="dashboard-empty-copy">Los contadores aparecerán cuando se registre la primera incidencia.</p>
+          )}
+        </section>
 
-      <section className="category-summary" aria-labelledby="categories-heading">
-        <div className="section-heading-row">
-          <div>
-            <p className="kicker">Distribución actual</p>
-            <h2 id="categories-heading">Incidencias por categoría</h2>
-          </div>
-        </div>
-        {summary.categories.length > 0 ? (
-          <div className="category-distribution">
-            {summary.categories.map((item) => (
-              <article key={item.id}>
-                <span>{item.name}</span>
-                <strong>{item.count}</strong>
-              </article>
+        <section className="ops-panel ops-attention" aria-labelledby="attention-heading">
+          <h2 id="attention-heading">Requiere atención</h2>
+          {attention.length > 0 ? (
+            <ul>
+              {attention.map((item) => (
+                <li key={item.key}>
+                  <strong className="ops-count">{item.count}</strong>
+                  <span><b>{item.label}</b><small>{item.hint}</small></span>
+                  <Link className="ops-link" href={item.href}><span>{item.action}</span><span className="cta-arrow" aria-hidden="true" /></Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="ops-clear">
+              <span className="ops-clear-mark" aria-hidden="true" />
+              <span><b>Todo al día.</b> No hay incidencias esperando una acción.</span>
+            </p>
+          )}
+        </section>
+      </div>
+
+      <section className="ops-panel" aria-labelledby="categories-heading">
+        <h2 id="categories-heading">Por categoría</h2>
+        {bars.length > 0 ? (
+          <ul className="report-bars">
+            {bars.map((bar) => (
+              <li key={bar.id}>
+                <div className="report-bar-head"><span>{bar.name}</span><strong>{bar.count}</strong></div>
+                <div className="report-bar-track" role="presentation"><span style={{ width: `${bar.share}%` }} /></div>
+              </li>
             ))}
-          </div>
+          </ul>
         ) : (
           <p className="dashboard-empty-copy">Todavía no hay incidencias para distribuir por categoría.</p>
         )}
@@ -199,23 +182,23 @@ export function AdminIncidentsDashboard({
       <section className="incidents-section" aria-labelledby="incidents-heading">
         <div className="section-heading-row">
           <div>
-            <p className="kicker">Bandeja operativa</p>
             <h2 id="incidents-heading">Incidencias recientes</h2>
           </div>
-          <span className="result-count" aria-live="polite">
-            {filteredIncidents.length} resultado{filteredIncidents.length === 1 ? "" : "s"}
-          </span>
+          <div className="ops-heading-actions">
+            <span className="result-count" aria-live="polite">
+              {filteredIncidents.length} resultado{filteredIncidents.length === 1 ? "" : "s"}
+            </span>
+            <Link className="button secondary compact-button" href="/admin/incidencias">
+              Abrir gestión completa
+            </Link>
+          </div>
         </div>
-
-        <Link className="button secondary compact-button" href="/admin/incidencias">
-          Abrir gestión completa
-        </Link>
 
         {summary.total === 0 ? (
           <div className="empty-results" role="status">
             <ListFilter size={24} aria-hidden="true" />
             <h3>Todavía no hay incidencias registradas</h3>
-            <p>Los contadores se actualizarán automáticamente cuando existan registros reales en MySQL.</p>
+            <p>Los contadores se actualizarán cuando se registre la primera incidencia.</p>
           </div>
         ) : (
           <><form className="filters-panel" role="search" onSubmit={(event) => event.preventDefault()}>
@@ -285,7 +268,7 @@ export function AdminIncidentsDashboard({
           <>
             <div className="incident-table-wrap">
               <table className="incident-table">
-                <caption className="sr-only">Incidencias municipales recientes almacenadas en MySQL</caption>
+                <caption className="sr-only">Incidencias municipales recientes</caption>
                 <thead>
                   <tr>
                     <th scope="col">Código</th>

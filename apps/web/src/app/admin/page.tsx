@@ -1,4 +1,3 @@
-import { BrainCircuit } from "lucide-react";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import {
@@ -6,10 +5,12 @@ import {
   type AdminDashboardSummary
 } from "@/components/admin-incidents-dashboard";
 import { AdminNavigation } from "@/components/admin-navigation";
+import { formatToday } from "@/components/admin-dashboard-state";
 import { serverApiUrl } from "@/lib/api-url";
 import { requireWorker } from "@/lib/server-auth";
 
 const apiUrl = serverApiUrl;
+const roleLabels = { OPERATOR: "Operario", SUPERVISOR: "Supervisor", ADMIN: "Administrador" } as const;
 
 async function loadDashboardSummary(): Promise<{
   summary: AdminDashboardSummary | null;
@@ -29,7 +30,7 @@ async function loadDashboardSummary(): Promise<{
     }
     return { summary: body };
   } catch {
-    return { summary: null, error: "No fue posible conectar con la API y MySQL." };
+    return { summary: null, error: "No fue posible conectar con el servicio." };
   }
 }
 
@@ -43,25 +44,15 @@ export default async function AdminDashboardPage() {
       <section className="admin-main">
         <header className="admin-header">
           <div>
-            <p className="kicker">Operación municipal</p>
             <h1>Gestión de incidencias</h1>
-            <p className="admin-subtitle">Consulta el estado general y organiza la atención de reportes.</p>
-            <small>{worker.fullName} · {worker.role}</small>
+            <p className="admin-subtitle">{formatToday()}. Estas son las incidencias del servicio y lo que espera tu atención.</p>
+            <small>{worker.fullName} · {roleLabels[worker.role]}</small>
           </div>
-          <span className="status-pill">Sesión protegida</span>
         </header>
 
         <AdminIncidentsDashboard summary={dashboard.summary} error={dashboard.error} showPendingConfirmation={worker.role !== "OPERATOR"} />
 
-        <aside className="module-notice" aria-labelledby="prediction-module-heading">
-          <div className="module-notice-icon" aria-hidden="true"><BrainCircuit size={22} /></div>
-          <div>
-            <p className="kicker">Módulo opcional</p>
-            <h2 id="prediction-module-heading">Predicción de incidencias</h2>
-            <p>No disponible todavía. La configuración permanece informativa y no muestra predicciones.</p>
-          </div>
-          <Link className="text-link" href="/admin/configuracion">Revisar configuración</Link>
-        </aside>
+        <p className="module-note">La predicción de incidencias todavía no está disponible. <Link className="text-link" href="/admin/configuracion">Ver configuración</Link></p>
       </section>
     </main>
   );
