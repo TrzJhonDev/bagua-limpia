@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loginError, pinFormatError, registrationError, toAcceptedDocuments, toggleKey } from "./citizen-account-state.ts";
+import { loginError, normalizeResetCode, pinFormatError, pinResetError, registrationError, staffPinResetError, toAcceptedDocuments, toggleKey } from "./citizen-account-state.ts";
 
 const complete = {
   dni: "12345678",
@@ -46,4 +46,22 @@ test("envía la versión de cada documento aceptado y solo de los aceptados", ()
 test("alterna las casillas de aceptación", () => {
   assert.deepEqual(toggleKey([], "a"), ["a"]);
   assert.deepEqual(toggleKey(["a", "b"], "a"), ["b"]);
+});
+
+test("valida el restablecimiento del PIN con el código de ventanilla", () => {
+  const draft = { dni: "12345678", code: "abcde-fghjk", pin: "408517", pinConfirm: "408517" };
+  assert.equal(pinResetError(draft), null);
+  assert.equal(pinResetError({ ...draft, code: " ABCDEFGHJK " }), null);
+  assert.match(pinResetError({ ...draft, dni: "1234" }), /DNI válido/);
+  assert.match(pinResetError({ ...draft, code: "ABC" }), /código de 10/);
+  assert.match(pinResetError({ ...draft, code: "ABCDEFGHI0" }), /código de 10/);
+  assert.match(pinResetError({ ...draft, pin: "4085", pinConfirm: "4085" }), /6 números/);
+  assert.match(pinResetError({ ...draft, pinConfirm: "408518" }), /no coinciden/);
+  assert.equal(normalizeResetCode("abcde fghjk"), "ABCDEFGHJK");
+});
+
+test("el personal debe confirmar que verificó el DNI antes de generar el código", () => {
+  assert.equal(staffPinResetError("12345678", true), null);
+  assert.match(staffPinResetError("1234", true), /DNI válido/);
+  assert.match(staffPinResetError("12345678", false), /verificaste el DNI/);
 });

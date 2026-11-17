@@ -91,6 +91,7 @@ model Worker {
   legalAcceptances   LegalAcceptance[]
   invitations        WorkerInvitation[]   @relation("InvitedWorker")
   invitationsCreated WorkerInvitation[]   @relation("InvitationCreator")
+  pinResetsIssued    CitizenPinReset[]    @relation("PinResetIssuer")
 
   @@map("workers")
 }
@@ -110,6 +111,7 @@ model Citizen {
   pinHash                      String?                     @map("pin_hash") @db.Text
   pinSetAt                     DateTime?                   @map("pin_set_at") @db.Timestamptz(6)
   legalAcceptances             LegalAcceptance[]
+  pinResets                    CitizenPinReset[]
 
   @@map("citizens")
 }
@@ -385,4 +387,23 @@ model WorkerInvitation {
   @@index([workerId, usedAt, revokedAt])
   @@index([codeHash])
   @@map("worker_invitations")
+}
+
+// Código de un solo uso con el que una persona restablece su PIN después de acreditarse en ventanilla.
+// Solo se guarda su huella (HMAC); el código se muestra una única vez al personal que lo emite.
+model CitizenPinReset {
+  id          String    @id @default(uuid()) @db.Char(36)
+  citizenId   String    @map("citizen_id") @db.Char(36)
+  codeHash    String    @map("code_hash") @db.Char(64)
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt      DateTime? @map("used_at") @db.Timestamptz(6)
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdById String    @map("created_by") @db.Char(36)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  citizen     Citizen   @relation(fields: [citizenId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy   Worker    @relation("PinResetIssuer", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([citizenId, usedAt, revokedAt])
+  @@index([codeHash])
+  @@map("citizen_pin_resets")
 }

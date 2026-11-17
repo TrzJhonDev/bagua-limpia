@@ -3,13 +3,14 @@
 import { ArrowRight } from "lucide-react";
 import { FormEvent, useRef, useState } from "react";
 import { loginError } from "./citizen-account-state";
+import { CitizenPinRecoveryForm } from "./citizen-pin-recovery-form";
 import { CitizenRegistrationForm } from "./citizen-registration-form";
 
-type Mode = "login" | "register";
+type Mode = "login" | "register" | "recover";
 
 const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api";
 
-function LoginForm({ onNeedAccount }: { onNeedAccount: () => void }) {
+function LoginForm({ onNeedAccount, onForgotPin }: { onNeedAccount: () => void; onForgotPin: () => void }) {
   const dniInput = useRef<HTMLInputElement>(null);
   const [dni, setDni] = useState("");
   const [pin, setPin] = useState("");
@@ -52,6 +53,7 @@ function LoginForm({ onNeedAccount }: { onNeedAccount: () => void }) {
       <span id="citizen-pin-help" className="field-help">El PIN de 6 números que elegiste al crear tu cuenta.</span>
       {error ? <span id="citizen-login-error" className="field-error" role="alert">{error}</span> : null}
       <button className="button primary full" type="submit" disabled={pending}>{pending ? "Ingresando…" : "Ingresar"} <ArrowRight size={19} aria-hidden="true" /></button>
+      <button className="text-link access-switch" type="button" onClick={onForgotPin}>¿Olvidaste tu PIN?</button>
       <button className="text-link access-switch" type="button" onClick={onNeedAccount}>¿Primera vez? Crea tu cuenta</button>
     </form>
   );
@@ -63,11 +65,13 @@ export function CitizenAccessForm() {
   return (
     <div className="citizen-access">
       <div className="access-tabs" role="tablist" aria-label="Acceso ciudadano">
-        <button type="button" role="tab" id="access-tab-login" aria-selected={mode === "login"} aria-controls="access-panel" className={mode === "login" ? "is-active" : ""} onClick={() => setMode("login")}>Ingresar</button>
+        <button type="button" role="tab" id="access-tab-login" aria-selected={mode !== "register"} aria-controls="access-panel" className={mode !== "register" ? "is-active" : ""} onClick={() => setMode("login")}>Ingresar</button>
         <button type="button" role="tab" id="access-tab-register" aria-selected={mode === "register"} aria-controls="access-panel" className={mode === "register" ? "is-active" : ""} onClick={() => setMode("register")}>Crear cuenta</button>
       </div>
-      <div id="access-panel" role="tabpanel" aria-labelledby={mode === "login" ? "access-tab-login" : "access-tab-register"}>
-        {mode === "login" ? <LoginForm onNeedAccount={() => setMode("register")} /> : <CitizenRegistrationForm onHaveAccount={() => setMode("login")} />}
+      <div id="access-panel" role="tabpanel" aria-labelledby={mode === "register" ? "access-tab-register" : "access-tab-login"}>
+        {mode === "login" ? <LoginForm onNeedAccount={() => setMode("register")} onForgotPin={() => setMode("recover")} /> : null}
+        {mode === "register" ? <CitizenRegistrationForm onHaveAccount={() => setMode("login")} /> : null}
+        {mode === "recover" ? <CitizenPinRecoveryForm onBack={() => setMode("login")} /> : null}
       </div>
     </div>
   );

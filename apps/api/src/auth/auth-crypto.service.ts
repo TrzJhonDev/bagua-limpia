@@ -35,6 +35,11 @@ export class AuthCryptoService {
     return createHmac("sha256", this.hmacSecret).update("worker-activation:").update(code).digest("hex");
   }
 
+  // Huella del código de restablecimiento de PIN (dominio distinto al de activación del personal).
+  protectPinResetCode(code: string) {
+    return createHmac("sha256", this.hmacSecret).update("citizen-pin-reset:").update(code).digest("hex");
+  }
+
   hashToken(token: string) {
     return createHash("sha256").update(token).digest("hex");
   }

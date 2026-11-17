@@ -34,6 +34,12 @@ export async function requireWorker() {
   return principal;
 }
 
+export async function requireSupervisor() {
+  const principal = await requireWorker();
+  if (principal.role === "OPERATOR") redirect("/admin");
+  return principal;
+}
+
 export async function requireAdministrator() {
   const principal = await requireWorker();
   if (principal.role !== "ADMIN") redirect("/admin");

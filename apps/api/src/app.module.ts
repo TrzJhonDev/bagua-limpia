@@ -9,6 +9,7 @@ import { PrismaModule } from "./prisma/prisma.module";
 import { WorkersModule } from "./workers/workers.module";
 import { IdentityModule } from "./identity/identity.module";
 import { LegalModule } from "./legal/legal.module";
+import { CitizenRecoveryModule } from "./citizen-recovery/citizen-recovery.module";
 
 @Module({
   imports: [
@@ -25,6 +26,7 @@ import { LegalModule } from "./legal/legal.module";
     WorkersModule,
     IdentityModule,
     LegalModule,
+    CitizenRecoveryModule,
   ],
 })
 export class AppModule {}

@@ -49,3 +49,28 @@ export function toAcceptedDocuments(documents: readonly LegalDocumentView[], acc
 export function toggleKey(keys: readonly string[], key: string) {
   return keys.includes(key) ? keys.filter((item) => item !== key) : [...keys, key];
 }
+
+// Restablecimiento del PIN: el código lo entrega el personal en ventanilla (10 letras y números, con o sin guion).
+const RESET_CODE_PATTERN = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{10}$/;
+
+export function normalizeResetCode(value: string) {
+  return value.toUpperCase().replace(/[\s-]/g, "");
+}
+
+export type PinResetDraft = { dni: string; code: string; pin: string; pinConfirm: string };
+
+export function pinResetError(draft: PinResetDraft) {
+  if (!/^\d{8}$/.test(draft.dni)) return "Ingresa un DNI válido de 8 dígitos.";
+  if (!RESET_CODE_PATTERN.test(normalizeResetCode(draft.code))) return "Escribe el código de 10 letras y números que te entregó el personal municipal.";
+  const pinError = pinFormatError(draft.pin);
+  if (pinError) return pinError;
+  if (draft.pin !== draft.pinConfirm) return "Los dos PIN no coinciden.";
+  return null;
+}
+
+// Formulario del personal: el DNI de la persona y la confirmación de que se comprobó su documento.
+export function staffPinResetError(dni: string, identityChecked: boolean) {
+  if (!/^\d{8}$/.test(dni)) return "Ingresa un DNI válido de 8 dígitos.";
+  if (!identityChecked) return "Confirma que verificaste el DNI de la persona antes de generar el código.";
+  return null;
+}

@@ -57,6 +57,17 @@ Reglas de administración:
 | Supervisor | Además asignar responsables, cambiar estados y confirmar o devolver trabajos terminados. |
 | Administrador | Además gestionar categorías y personal. |
 
+## Restablecer el PIN ciudadano
+
+Una persona que olvidó su PIN no puede recuperarlo por internet. El procedimiento es presencial:
+
+1. La persona acude a la ventanilla con su **DNI físico**.
+2. Un supervisor o administrador abre `/admin/restablecer-pin`, comprueba que el documento corresponde a quien se presentó, escribe el DNI y marca la confirmación. El sistema genera un **código de 10 caracteres** (se muestra una sola vez), con vigencia de **24 horas** y de un solo uso. Solo existe si el DNI ya tiene una cuenta ciudadana; un código nuevo anula el anterior.
+3. La persona entra al portal, elige **«¿Olvidaste tu PIN?»**, escribe su DNI, el código y un PIN nuevo (las mismas reglas de `pin-policy.ts`).
+4. Al canjearlo se guarda el PIN nuevo (HMAC + Argon2id), se **cierran todas las sesiones** de esa cuenta y la persona queda con una sesión nueva.
+
+Seguridad: en `citizen_pin_resets` solo se guarda la huella HMAC del código (nunca el código); los fallos responden el mismo mensaje y cuentan para el límite de intentos; la emisión (con el nombre de quien la hizo) y el canje quedan en `audit_events` (`CITIZEN_PIN_RESET_ISSUED` y `CITIZEN_PIN_RESET_COMPLETED`) sin DNI ni códigos. Mientras el proveedor solo valide el DNI (apisperu o simulado), la comprobación del documento físico por el personal es la garantía de que quien cambia el PIN es el titular.
+
 ## Restablecer la contraseña del personal
 
 La vía normal es que un administrador genere un **nuevo código** en `/admin/personal`. Si no queda ningún administrador que pueda hacerlo (recuperación de emergencia, solo base local), ejecuta desde PowerShell:
@@ -116,7 +127,7 @@ Solo se guarda la fecha de verificación y el nombre del proveedor (`citizens.id
 **Límites que debes conocer**
 
 - Con `apisperu` o `simulated` el nivel es «DNI validado»: quien conozca un DNI y su dígito verificador y llegue primero puede crear esa cuenta. El PIN protege los reportes *después*, pero no acredita al titular; eso requiere RENIEC.
-- **No existe todavía el restablecimiento del PIN.** Quien lo olvide no puede recuperar la cuenta sin intervención. Debe definirse un procedimiento (por ejemplo, restablecimiento en ventanilla con verificación presencial).
+- El PIN olvidado solo se restablece **en ventanilla** (ver «Restablecer el PIN ciudadano»). No hay recuperación por correo ni SMS: la persona debe acudir con su DNI físico.
 - Las cuentas anteriores sin PIN no pueden ingresar. Al crear la cuenta con ese DNI la reclaman (validando el DNI de nuevo), y se cierran sus sesiones anteriores.
 - En producción el acceso ciudadano permanece desactivado (503) salvo con `IDENTITY_VERIFICATION_PROVIDER=reniec-pide`. La integración con una fuente oficial debe implementarse mediante un adaptador separado y solo después de contar con autorización técnica, legal y contractual.
 
