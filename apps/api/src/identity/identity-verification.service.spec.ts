@@ -98,11 +98,11 @@ describe("Configuración de la verificación", () => {
 });
 
 describe("Registro ciudadano con identidad verificada", () => {
-  function incidents(config: Record<string, string>, citizen: { identityVerifiedAt: Date | null; identityVerificationProvider: string | null }, acceptedDocuments = 2) {
+  function incidents(config: Record<string, string>, citizen: { identityVerifiedAt: Date | null; identityVerificationProvider: string | null }, acceptedDocuments = 2, databaseQuery: (...args: unknown[]) => Promise<unknown> = resolvedMock([{ databaseName: "bagua_limpia_dev" }])) {
     const db = {
       citizen: { findUnique: resolvedMock(citizen) },
       legalAcceptance: { count: resolvedMock(acceptedDocuments) },
-      $queryRawUnsafe: resolvedMock([{ databaseName: "bagua_limpia_dev" }]),
+      $queryRawUnsafe: databaseQuery,
     };
     return new IncidentsService(
       { enabled: true, db } as unknown as PrismaService,
@@ -147,6 +147,28 @@ describe("Registro ciudadano con identidad verificada", () => {
       await expect(incidents(production, verified).getLocalSandboxAvailability(citizenId)).resolves.toMatchObject({ creationAvailable: false });
       await expect(incidents(localDev, verified).getLocalSandboxAvailability(citizenId)).resolves.toMatchObject({ creationAvailable: true, synthetic: true });
     }
+  });
+
+  it("comprueba el nombre de la base con una columna de texto: el tipo «name» de PostgreSQL no se puede leer con el adaptador de Neon", async () => {
+    const queries: string[] = [];
+    const databaseQuery = async (sql: unknown) => { queries.push(String(sql)); return [{ databaseName: "bagua_limpia_dev" }]; };
+    const verified = { identityVerifiedAt: new Date(), identityVerificationProvider: "apisperu" };
+
+    await incidents(localDev, verified, 2, databaseQuery).getLocalSandboxAvailability(citizenId);
+
+    expect(queries).toHaveLength(1);
+    expect(queries[0]).toContain("current_database()::text");
+  });
+
+  it("una cuenta ya validada que no puede registrar por otro motivo no vuelve a pedir validar el DNI", async () => {
+    const verified = { identityVerifiedAt: new Date(), identityVerificationProvider: "apisperu" };
+    const failingQuery = async () => { throw new Error("falla la consulta"); };
+
+    await expect(incidents(localDev, verified, 2, failingQuery).getLocalSandboxAvailability(citizenId)).resolves.toMatchObject({
+      creationAvailable: false,
+      requiresIdentityVerification: false,
+      requiresTermsAcceptance: false,
+    });
   });
 
   it("con un proveedor real en producción registra datos reales", async () => {

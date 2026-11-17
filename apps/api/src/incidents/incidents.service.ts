@@ -1325,7 +1325,7 @@ export class IncidentsService {
   // - local-sandbox: solo cuentas sintéticas listadas y base local (siempre datos de prueba).
   // - verified-citizens: solo ciudadanos con identidad verificada. Si se verificaron con el
   //   proveedor simulado, únicamente en desarrollo con la base local y como datos de prueba.
-  private async resolveCitizenCreation(citizenId: string): Promise<{ allowed: boolean; synthetic: boolean; termsPending?: boolean }> {
+  private async resolveCitizenCreation(citizenId: string): Promise<{ allowed: boolean; synthetic: boolean; termsPending?: boolean; identityPending?: boolean }> {
     const mode = this.config.get<string>("INCIDENT_CREATION_MODE", "disabled");
     if (mode === "local-sandbox") return { allowed: await this.isLocalSandboxAvailable(citizenId), synthetic: true };
     if (mode !== "verified-citizens" || !this.prisma.enabled) return { allowed: false, synthetic: true };
@@ -1333,7 +1333,7 @@ export class IncidentsService {
       where: { id: citizenId },
       select: { identityVerifiedAt: true, identityVerificationProvider: true },
     });
-    if (!citizen?.identityVerifiedAt) return { allowed: false, synthetic: true };
+    if (!citizen?.identityVerifiedAt) return { allowed: false, synthetic: true, identityPending: true };
     // Sin los términos y el aviso de privacidad vigentes aceptados no se puede registrar (por ejemplo, si cambiaron de versión).
     if (!(await this.hasAcceptedCurrentCitizenTerms(citizenId))) return { allowed: false, synthetic: true, termsPending: true };
     // Solo RENIEC cuenta como validación real. Cualquier otro origen (simulador, apisperu, un valor
@@ -1360,7 +1360,9 @@ export class IncidentsService {
       localSandboxAvailable: policy.allowed && policy.synthetic,
       creationAvailable: policy.allowed,
       synthetic: policy.synthetic,
-      requiresIdentityVerification: mode === "verified-citizens" && !policy.allowed && !policy.termsPending,
+      // Solo se pide validar el DNI si de verdad falta: una cuenta ya validada que no puede registrar por otro
+      // motivo (por ejemplo, la base no es de desarrollo) no debe quedar en un bucle de «valida tu DNI».
+      requiresIdentityVerification: mode === "verified-citizens" && Boolean(policy.identityPending),
       requiresTermsAcceptance: Boolean(policy.termsPending),
     };
   }
@@ -1407,7 +1409,7 @@ export class IncidentsService {
     if (!isDevelopmentDatabaseUrl(this.config.get<string>("DATABASE_URL", ""), options)) return false;
 
     try {
-      const rows = await this.prisma.db.$queryRawUnsafe<Array<{ databaseName: string | null }>>('SELECT current_database() AS "databaseName"');
+      const rows = await this.prisma.db.$queryRawUnsafe<Array<{ databaseName: string | null }>>('SELECT current_database()::text AS "databaseName"');
       return rows[0]?.databaseName === DEVELOPMENT_DATABASE_NAME;
     } catch {
       return false;
