@@ -60,7 +60,7 @@ Cuentas del personal: `infrastructure/scripts/create-admin.ps1` (pregunta el rol
 
 **Advertencia sobre la versión de Next.js** (de `apps/web/AGENTS.md`): la versión instalada tiene cambios incompatibles respecto de lo que Claude conoce por su entrenamiento. Antes de escribir código de Next, lee la guía correspondiente en `apps/web/node_modules/next/dist/docs/`. `next dev` vuelve a agregar ese bloque a `AGENTS.md` (y modifica `next-env.d.ts`), así que esos cambios en el diff son ruido esperado.
 
-**Módulos de la API** (`apps/api/src`): `auth`, `incidents`, `identity`, `legal`, `workers`, `citizen-recovery`, `reports`, `health`, `feature-flags`, `prisma`, `config`, `common`.
+**Módulos de la API** (`apps/api/src`): `auth`, `incidents`, `identity`, `legal`, `workers`, `citizen-recovery`, `reports`, `predictions`, `health`, `feature-flags`, `prisma`, `config`, `common`.
 - Las variables de entorno se validan al arrancar en `config/environment.ts` (se cargan desde `../../.env` y luego `apps/api/.env`). Las variables nuevas se agregan ahí y en `.env.example`.
 - El `ValidationPipe` global usa `whitelist` y `forbidNonWhitelisted`, así que todo campo de una solicitud debe declararse en un DTO con class-validator.
 - La autenticación usa sesiones en el servidor. El navegador recibe un token aleatorio en una cookie HttpOnly y la base guarda solo su SHA-256. Hay dos tipos de titular:
@@ -87,7 +87,7 @@ Cuentas del personal: `infrastructure/scripts/create-admin.ps1` (pregunta el rol
 
 **Ubicaciones**: la geocodificación (Nominatim) pasa por la API (`citizen/incidents/locations/search|reverse`) y nunca se llama desde el navegador. `location-policy.ts` controla el área permitida.
 
-**La predicción** permanece desactivada (`PREDICTION_SYSTEM_ENABLED=false`, `PREDICTION_MODE=disabled|descriptive|predictive`) hasta contar con aprobación institucional. No es una funcionalidad actual.
+**La predicción** permanece desactivada por defecto (`PREDICTION_SYSTEM_ENABLED=false`, `PREDICTION_MODE=disabled|descriptive|predictive`) hasta contar con aprobación institucional. Existe el flujo completo con datos **sintéticos**: sembrador `db:seed:prediccion`, entrenador Python en `services/prediction` (solo base `bagua_limpia_dev`, nunca en Vercel), módulo `predictions` de la API (solo lectura y aprobación por un administrador; una versión nueva nunca se activa sola) y las pantallas `/admin/prediccion` y `/admin/sectores`. Los sectores son una cuadrícula de análisis recortada al límite de la ciudad de Bagua (21 sectores; no son límites administrativos), con puntos de interés de OpenStreetMap. Detalle en `docs/PREDICCION.md`.
 
 ## Reglas de base de datos
 
@@ -98,4 +98,4 @@ Cuentas del personal: `infrastructure/scripts/create-admin.ps1` (pregunta el rol
 
 ## Más documentación
 
-`README.md`, `TECNOLOGIAS.md`, `docs/FLUJO_INCIDENCIAS.md` (quién hace qué en cada estado), `docs/METRICAS_Y_REPORTES.md` (métricas, cómo se calculan y exportación), `docs/DESPLIEGUE_VERCEL.md` (publicar web y API en Vercel como entorno de pruebas), `docs/BASE_DATOS.md`, `docs/AUTENTICACION.md`, `docs/IDENTIDAD_VISUAL.md` (paleta de colores y uso de las mascotas para trabajo de interfaz).
+`README.md`, `TECNOLOGIAS.md`, `docs/FLUJO_INCIDENCIAS.md` (quién hace qué en cada estado), `docs/METRICAS_Y_REPORTES.md` (métricas, cómo se calculan y exportación), `docs/DESPLIEGUE_VERCEL.md` (publicar web y API en Vercel como entorno de pruebas), `docs/BASE_DATOS.md`, `docs/AUTENTICACION.md`, `docs/PREDICCION.md` (módulo de predicción: datos, entrenamiento, aprobación), `docs/IDENTIDAD_VISUAL.md` (paleta de colores y uso de las mascotas para trabajo de interfaz).
