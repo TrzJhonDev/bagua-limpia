@@ -16,6 +16,7 @@
     "db:migration:status": "prisma migrate status",
     "db:migration:run": "prisma migrate deploy",
     "db:seed:synthetic": "tsx src/scripts/seed-synthetic-incidents.ts",
+    "db:seed:prediccion": "tsx src/scripts/seed-prediction-data.ts",
     "db:reset:dev": "tsx src/scripts/reset-development-data.ts",
     "auth:init-secret": "node ../../scripts/init-auth-secret.mjs",
     "auth:create-admin": "tsx src/scripts/create-admin.ts",

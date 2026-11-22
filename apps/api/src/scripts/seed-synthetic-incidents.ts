@@ -5,6 +5,7 @@ import { config as loadEnvironment } from "dotenv";
 import { IncidentStatus, PrismaClient } from "../generated/prisma/client";
 import { BAGUA_URBAN_SERVICE_AREA, isWithinBaguaUrbanServiceArea } from "../incidents/location-policy";
 import { assertDevelopmentDatabase, developmentDatabaseOptionsFromEnvironment } from "../config/development-database";
+import { buildHistory, gaussian } from "./synthetic-common";
 
 // Genera incidencias SINTÉTICAS para probar el mapa con volumen. Solo funciona contra la base local de desarrollo.
 // Uso: pnpm --filter @bagua-limpia/api db:seed:synthetic -- 3000
@@ -36,13 +37,6 @@ function pickStatus() {
   return IncidentStatus.RESOLVED;
 }
 
-// Distribución normal (Box-Muller) para simular focos de acumulación.
-function gaussian() {
-  const u = 1 - Math.random();
-  const v = Math.random();
-  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
-}
-
 function randomPoint(hotspots: { latitude: number; longitude: number }[]) {
   const { center } = BAGUA_URBAN_SERVICE_AREA;
   for (;;) {
@@ -57,42 +51,6 @@ function randomPoint(hotspots: { latitude: number; longitude: number }[]) {
       return { latitude: Number(point.latitude.toFixed(6)), longitude: Number(point.longitude.toFixed(6)) };
     }
   }
-}
-
-const HOUR_MS = 3_600_000;
-const between = (min: number, max: number) => min + Math.random() * (max - min);
-
-// Recorrido creíble de estados con horas de espera distintas, para que los reportes de tiempos tengan datos que mostrar.
-// Los instantes nunca pasan de «ahora». Todo es sintético y queda marcado como tal en la observación.
-function buildHistory(incidentId: string, status: IncidentStatus, createdAt: Date, now: number) {
-  const steps: IncidentStatus[] = [IncidentStatus.REPORTED];
-  if (status === IncidentStatus.REJECTED) steps.push(IncidentStatus.REJECTED);
-  else if (status !== IncidentStatus.REPORTED) steps.push(IncidentStatus.VERIFIED);
-  if (([IncidentStatus.IN_PROGRESS, IncidentStatus.RESOLVED, IncidentStatus.REOPENED] as IncidentStatus[]).includes(status)) steps.push(IncidentStatus.IN_PROGRESS);
-  if (([IncidentStatus.RESOLVED, IncidentStatus.REOPENED] as IncidentStatus[]).includes(status)) steps.push(IncidentStatus.RESOLVED);
-  if (status === IncidentStatus.REOPENED) steps.push(IncidentStatus.REOPENED);
-
-  let previous: IncidentStatus | null = null;
-  let at = createdAt.getTime();
-  return steps.map((step) => {
-    if (previous !== null) {
-      const wait = step === IncidentStatus.VERIFIED || step === IncidentStatus.REJECTED ? between(0.5, 24)
-        : step === IncidentStatus.IN_PROGRESS ? between(1, 36)
-        : step === IncidentStatus.RESOLVED ? between(2, 96)
-        : between(12, 72);
-      at = Math.min(now, at + wait * HOUR_MS);
-    }
-    const row = {
-      incidentId,
-      previousStatus: previous,
-      newStatus: step,
-      observation: "Registro sintético de carga; no corresponde a un reporte real.",
-      isPublic: true,
-      changedAt: new Date(at),
-    };
-    previous = step;
-    return row;
-  });
 }
 
 async function main() {

@@ -11,6 +11,7 @@ import { IdentityModule } from "./identity/identity.module";
 import { LegalModule } from "./legal/legal.module";
 import { CitizenRecoveryModule } from "./citizen-recovery/citizen-recovery.module";
 import { ReportsModule } from "./reports/reports.module";
+import { PredictionsModule } from "./predictions/predictions.module";
 
 @Module({
   imports: [
@@ -29,6 +30,7 @@ import { ReportsModule } from "./reports/reports.module";
     LegalModule,
     CitizenRecoveryModule,
     ReportsModule,
+    PredictionsModule,
   ],
 })
 export class AppModule {}
