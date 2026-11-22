@@ -1,10 +1,10 @@
-import Link from "next/link";
 import { cookies } from "next/headers";
 import {
   AdminIncidentsDashboard,
   type AdminDashboardSummary
 } from "@/components/admin-incidents-dashboard";
 import { AdminNavigation } from "@/components/admin-navigation";
+import { AdminPredictionGlance } from "@/components/admin-prediction-glance";
 import { formatToday } from "@/components/admin-dashboard-state";
 import { serverApiUrl } from "@/lib/api-url";
 import { requireWorker } from "@/lib/server-auth";
@@ -52,7 +52,7 @@ export default async function AdminDashboardPage() {
 
         <AdminIncidentsDashboard summary={dashboard.summary} error={dashboard.error} showPendingConfirmation={worker.role !== "OPERATOR"} />
 
-        <p className="module-note">La predicción de incidencias todavía no está disponible. <Link className="text-link" href="/admin/configuracion">Ver configuración</Link></p>
+        {worker.role !== "OPERATOR" ? <AdminPredictionGlance /> : null}
       </section>
     </main>
   );

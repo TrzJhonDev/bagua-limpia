@@ -1,4 +1,4 @@
-import { BarChart3, ChartColumn, ClipboardCheck, ClipboardList, ClipboardPlus, Inbox, KeyRound, Map, Settings2, Tags, UserRound, Users } from "lucide-react";
+import { BarChart3, ChartColumn, ClipboardCheck, ClipboardList, ClipboardPlus, Grid2x2, Inbox, KeyRound, Map, Settings2, Sparkles, Tags, UserRound, Users } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -6,7 +6,7 @@ import { AdminMenuButton } from "@/components/admin-menu-button";
 import { LogoutButton } from "@/components/logout-button";
 import { readWorkerIdentity } from "@/lib/server-auth";
 
-type AdminSection = "dashboard" | "mine" | "pending" | "incidents" | "new-incident" | "map" | "reports" | "pin-reset" | "categories" | "staff" | "settings";
+type AdminSection = "dashboard" | "mine" | "pending" | "incidents" | "new-incident" | "map" | "reports" | "prediction" | "sectors" | "pin-reset" | "categories" | "staff" | "settings";
 type WorkerRole = "OPERATOR" | "SUPERVISOR" | "ADMIN";
 
 const roleLabels: Record<WorkerRole, string> = { OPERATOR: "Operario", SUPERVISOR: "Supervisor", ADMIN: "Administrador" };
@@ -52,6 +52,8 @@ export async function AdminNavigation({ active, role }: { active: AdminSection; 
             <p className="side-group-title">Análisis</p>
             <NavLink href="/admin/mapa" section="map" active={active} icon={<Map aria-hidden="true" />} label="Mapa" />
             {staff ? <NavLink href="/admin/reportes" section="reports" active={active} icon={<ChartColumn aria-hidden="true" />} label="Reportes" /> : null}
+            {staff ? <NavLink href="/admin/prediccion" section="prediction" active={active} icon={<Sparkles aria-hidden="true" />} label="Predicción" /> : null}
+            {staff ? <NavLink href="/admin/sectores" section="sectors" active={active} icon={<Grid2x2 aria-hidden="true" />} label="Sectores" /> : null}
           </div>
           <div className="side-group">
             <p className="side-group-title">Administración</p>
