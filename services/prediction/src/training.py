@@ -55,10 +55,10 @@ FEATURE_LABELS = {
     "estacion_sin": "Época del año (lluvias)",
     "estacion_cos": "Época del año (lluvias)",
     "feriado": "Semana con feriado",
-    "mercados": "Mercado en el sector",
-    "hospitales": "Hospitales en el sector",
-    "terminales": "Terminal terrestre en el sector",
-    "colegios": "Colegios en el sector",
+    "mercados": "Mercado en la zona",
+    "hospitales": "Hospitales en la zona",
+    "terminales": "Terminal terrestre en la zona",
+    "colegios": "Colegios en la zona",
 }
 RISK_HIGH, RISK_MEDIUM, RISK_LOW = "ALTO", "MEDIO", "BAJO"
 
@@ -471,7 +471,7 @@ def train_and_predict(incidents: pd.DataFrame, sectors: pd.DataFrame, today: dat
     metrics = {
         "synthetic": synthetic,
         "semilla": seed,
-        "objetivo": "Al menos una incidencia en el sector durante la semana siguiente",
+        "objetivo": "Al menos una incidencia en la zona durante la semana siguiente",
         "modelo_elegido": selected,
         "criterio_de_eleccion": "Mayor PR-AUC en validación",
         "umbral": threshold,

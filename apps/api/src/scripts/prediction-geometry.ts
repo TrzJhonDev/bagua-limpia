@@ -1,40 +1,8 @@
-// Geometría plana mínima para los sectores de análisis (coordenadas [longitud, latitud] en grados). En el tamaño de una ciudad
+// Geometría plana mínima para las zonas y cuadras de análisis (coordenadas [longitud, latitud] en grados). En el tamaño de una ciudad
 // la curvatura de la Tierra no importa, así que se trabaja directamente en grados.
 
 export type LonLat = [number, number];
 export type Rectangle = { south: number; west: number; north: number; east: number };
-
-/** Recorta un polígono contra un rectángulo (Sutherland–Hodgman). Devuelve [] si no se tocan. */
-export function clipPolygon(polygon: LonLat[], box: Rectangle): LonLat[] {
-  const inside: ((point: LonLat) => boolean)[] = [
-    (point) => point[0] >= box.west,
-    (point) => point[0] <= box.east,
-    (point) => point[1] >= box.south,
-    (point) => point[1] <= box.north,
-  ];
-  const cross: ((from: LonLat, to: LonLat) => LonLat)[] = [
-    (from, to) => [box.west, from[1] + ((to[1] - from[1]) * (box.west - from[0])) / (to[0] - from[0])],
-    (from, to) => [box.east, from[1] + ((to[1] - from[1]) * (box.east - from[0])) / (to[0] - from[0])],
-    (from, to) => [from[0] + ((to[0] - from[0]) * (box.south - from[1])) / (to[1] - from[1]), box.south],
-    (from, to) => [from[0] + ((to[0] - from[0]) * (box.north - from[1])) / (to[1] - from[1]), box.north],
-  ];
-  let output = polygon;
-  for (let edge = 0; edge < 4 && output.length > 0; edge += 1) {
-    const input = output;
-    output = [];
-    for (let index = 0; index < input.length; index += 1) {
-      const current = input[index]!;
-      const previous = input[(index + input.length - 1) % input.length]!;
-      if (inside[edge]!(current)) {
-        if (!inside[edge]!(previous)) output.push(cross[edge]!(previous, current));
-        output.push(current);
-      } else if (inside[edge]!(previous)) {
-        output.push(cross[edge]!(previous, current));
-      }
-    }
-  }
-  return output;
-}
 
 export function polygonArea(polygon: LonLat[]) {
   let sum = 0;

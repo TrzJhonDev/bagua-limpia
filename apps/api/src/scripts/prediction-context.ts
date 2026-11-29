@@ -1,12 +1,13 @@
 // Base de contexto territorial de Bagua para el módulo de predicción.
 //
-// Fuente de los puntos de interés: © colaboradores de OpenStreetMap (licencia ODbL, https://www.openstreetmap.org/copyright),
-// consultados con Overpass el 21 de noviembre de 2026 dentro del área urbana de servicio. Se conservan solo el nombre, el tipo y
-// la ubicación. OpenStreetMap NO publica límites de barrios o sectores de Bagua, por eso los sectores de análisis salen de
-// una cuadrícula propia recortada al límite de la ciudad (no es un límite administrativo) y se marcan siempre como sintéticos.
-// Solo se usan los puntos de interés que caen dentro de ese límite.
+// Fuente: © colaboradores de OpenStreetMap (licencia ODbL, https://www.openstreetmap.org/copyright). Los puntos de interés se
+// consultaron con Overpass el 21 de noviembre de 2026 y las calles el 28 de noviembre de 2026. Las cuadras son los polígonos que
+// forman esas calles dentro del límite de la ciudad y las zonas de análisis agrupan cuadras vecinas (bagua-blocks.data.ts, generado
+// con services/prediction/tools/build_blocks.py). No son límites administrativos y se marcan siempre como sintéticas.
+// Solo se usan los puntos de interés que caen dentro del límite de la ciudad.
 
-import { clipPolygon, interiorPoint, pointInPolygon, polygonArea, polygonBounds, type LonLat, type Rectangle } from "./prediction-geometry";
+import { BLOCK_DATA, ZONE_DATA } from "./bagua-blocks.data";
+import { interiorPoint, pointInPolygon, type LonLat } from "./prediction-geometry";
 
 export type PoiKind = "mercado" | "hospital" | "terminal" | "colegio";
 export type PointOfInterest = { name: string; kind: PoiKind; latitude: number; longitude: number };
@@ -55,72 +56,55 @@ export const BAGUA_CITY_BOUNDARY: LonLat[] = [
   [-78.52549, -5.62854],
 ];
 
-// Cuadrícula uniforme que cubre el límite: 5 filas (A norte → E sur) × 6 columnas (1 oeste → 6 este).
-export const SECTOR_GRID = { north: -5.628, west: -78.545, columnWidth: 0.004333, rowHeight: 0.00425, rows: 5, columns: 6 } as const;
-
-// Una celda con menos de este porcentaje del límite no es un sector por sí sola: si tiene algo de territorio se une a la celda
-// vecina de su misma fila, para que ninguna parte de la ciudad quede sin sector. Un roce de menos del 1 % se ignora.
-const MIN_CELL_SHARE = 0.2;
-const MIN_CELL_TRACE = 0.01;
+export type Block = {
+  /** Identificador estable «zona-cuadra», por ejemplo «38-2». */
+  code: string;
+  /** Descripción por calles, para saber dónde está una incidencia. */
+  label: string;
+  /** Terreno sin calles trazadas dentro del límite (no es una cuadra). */
+  open: boolean;
+  streets: string[];
+  ring: LonLat[];
+  interior: LonLat;
+};
 
 export type SectorCell = {
   name: string;
   code: string;
-  /** Rectángulo mínimo que contiene el sector (para dibujar y muestrear). */
-  bounds: Rectangle;
-  /** Contorno real del sector: la cuadrícula recortada al límite de la ciudad, [longitud, latitud], sin repetir el primer punto. */
+  /** Contorno de la zona, [longitud, latitud], sin repetir el primer punto. */
   ring: LonLat[];
-  /** Un punto garantizado dentro del sector. */
-  interior: LonLat;
-  /** Celdas de la cuadrícula que se unieron a este sector por tener poco territorio. */
-  merged: string[];
-  /** Superficie del sector relativa a una celda completa. */
-  areaRatio: number;
+  blocks: Block[];
   pois: PointOfInterest[];
 };
 
-type GridCell = { row: number; column: number; code: string; box: Rectangle; share: number; rect: Rectangle; merged: string[]; hostedBy: string | null };
+export const SECTOR_NAME_PREFIX = "Zona ";
 
-export function buildSectorCells(boundary: LonLat[] = BAGUA_CITY_BOUNDARY): SectorCell[] {
-  const { north, west, columnWidth, rowHeight, rows, columns } = SECTOR_GRID;
-  const cellArea = columnWidth * rowHeight;
-  const grid: GridCell[] = [];
-  for (let row = 0; row < rows; row += 1) {
-    for (let column = 0; column < columns; column += 1) {
-      const box = { north: north - row * rowHeight, south: north - (row + 1) * rowHeight, west: west + column * columnWidth, east: west + (column + 1) * columnWidth };
-      const piece = clipPolygon(boundary, box);
-      grid.push({ row, column, code: `${String.fromCharCode(65 + row)}${column + 1}`, box, share: piece.length >= 3 ? polygonArea(piece) / cellArea : 0, rect: { ...box }, merged: [], hostedBy: null });
-    }
-  }
-  const at = (row: number, column: number) => grid.find((cell) => cell.row === row && cell.column === column);
-  for (const cell of grid) {
-    if (cell.share >= MIN_CELL_SHARE || cell.share < MIN_CELL_TRACE) continue;
-    const host = [at(cell.row, cell.column - 1), at(cell.row, cell.column + 1)]
-      .filter((neighbour): neighbour is GridCell => neighbour !== undefined && neighbour.share >= MIN_CELL_SHARE)
-      .sort((a, b) => b.share - a.share)[0];
-    if (!host) continue;
-    host.rect = { ...host.rect, west: Math.min(host.rect.west, cell.box.west), east: Math.max(host.rect.east, cell.box.east) };
-    host.merged.push(cell.code);
-    cell.hostedBy = host.code;
-  }
+function listStreets(streets: string[]) {
+  return streets.length > 1 ? `${streets.slice(0, -1).join(", ")} y ${streets[streets.length - 1]}` : streets[0]!;
+}
 
-  const cells: SectorCell[] = [];
-  for (const cell of grid) {
-    if (cell.share < MIN_CELL_SHARE) continue;
-    const ring = clipPolygon(boundary, cell.rect);
-    cells.push({
-      name: `Cuadrante ${cell.code}`,
-      code: cell.code,
-      bounds: polygonBounds(ring),
-      ring,
-      interior: interiorPoint(ring),
-      merged: cell.merged,
-      areaRatio: polygonArea(ring) / cellArea,
-      pois: [],
-    });
-  }
+export function blockLabel(open: boolean, streets: string[]) {
+  if (open) return streets.length > 0 ? `Área abierta junto a ${listStreets(streets.slice(0, 2))}` : "Área abierta sin calle con nombre";
+  if (streets.length === 0) return "Cuadra sin calle con nombre";
+  return streets.length === 1 ? `Cuadra en ${streets[0]}` : `Cuadra entre ${listStreets(streets)}`;
+}
+
+export function buildSectorCells(): SectorCell[] {
+  const cells = ZONE_DATA.map((zone, index): SectorCell => {
+    const code = String(index + 1).padStart(2, "0");
+    const blocks = BLOCK_DATA.filter((block) => block.zone === index + 1).map((block, position) => ({
+      code: `${code}-${position + 1}`,
+      label: blockLabel(block.open, block.streets),
+      open: block.open,
+      streets: block.streets,
+      ring: block.ring,
+      interior: interiorPoint(block.ring),
+    }));
+    const streets = zone.streets.length > 0 ? zone.streets.join(" / ") : "sin calle con nombre";
+    return { name: `${SECTOR_NAME_PREFIX}${code} · ${streets}`, code, ring: zone.ring, blocks, pois: [] };
+  });
   for (const poi of POINTS_OF_INTEREST) {
-    const owner = cells.find((cell) => pointInPolygon(poi.longitude, poi.latitude, cell.ring));
+    const owner = cells.find((cell) => cell.blocks.some((block) => pointInPolygon(poi.longitude, poi.latitude, block.ring)));
     if (owner) owner.pois.push(poi);
   }
   return cells;
@@ -132,19 +116,19 @@ export function countPois(pois: PointOfInterest[]) {
   return counts;
 }
 
-// El límite se guarda como GeoJSON (Feature) con los puntos de interés en las propiedades.
+// El límite se guarda como GeoJSON (Feature); las cuadras y los puntos de interés van en las propiedades.
 export function sectorBoundary(cell: SectorCell) {
   return {
     type: "Feature",
     properties: {
       code: cell.code,
-      kind: "cuadricula-recortada-al-limite-urbano",
-      note: "Cuadrícula de análisis recortada al límite de la ciudad; no es un límite administrativo.",
+      kind: "zona-de-cuadras",
+      note: "Zona de análisis formada por cuadras vecinas dentro de la ciudad; no es un límite administrativo.",
       synthetic: true,
       source: OSM_ATTRIBUTION,
-      merged: cell.merged,
       poiCounts: countPois(cell.pois),
       pois: cell.pois,
+      blocks: cell.blocks.map((block) => ({ code: block.code, label: block.label, open: block.open, ring: block.ring })),
     },
     geometry: {
       type: "Polygon",

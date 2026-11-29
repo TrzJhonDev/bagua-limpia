@@ -1,4 +1,4 @@
-import { limaWeekKey, parseSectorBoundary, recentWeekKeys, summarizeMetrics, weeklyHistory } from "./prediction-view";
+import { groupByBlock, limaWeekKey, locateBlock, locateSector, parseSectorBoundary, recentWeekKeys, summarizeMetrics, weeklyHistory } from "./prediction-view";
 
 describe("vista de predicción", () => {
   it("calcula el lunes de la semana en hora de Lima", () => {
@@ -35,6 +35,32 @@ describe("vista de predicción", () => {
     expect(parsed.ring[0]).toEqual([-5.6, -78.5]);
     expect(parseSectorBoundary(null).ring).toEqual([]);
     expect(parseSectorBoundary("x").poiCounts.mercado).toBe(0);
+  });
+
+  it("ubica cada incidencia en su cuadra y agrupa primero las pendientes", () => {
+    const square = (west: number) => [[west, -5.64], [west + 0.001, -5.64], [west + 0.001, -5.639], [west, -5.639]];
+    const { blocks } = parseSectorBoundary({
+      properties: {
+        blocks: [
+          { code: "01-1", label: "Cuadra entre Jr. Lima y Jr. Ica", open: false, ring: square(-78.532) },
+          { code: "01-2", label: "Cuadra en Av. Bagua", open: false, ring: square(-78.53) },
+          { code: "01-3", label: "sin contorno", ring: [] },
+        ],
+      },
+    });
+    expect(blocks).toHaveLength(2);
+    expect(locateBlock(blocks, -5.6395, -78.5315)?.code).toBe("01-1");
+    expect(locateBlock(blocks, -5.6, -78.5)).toBeNull();
+    expect(locateSector([{ id: "z1", blocks }], -5.6395, -78.5295)?.id).toBe("z1");
+
+    const at = (code: string, longitude: number, status: string, day: number) => ({ code, status, latitude: -5.6395, longitude, createdAt: new Date(Date.UTC(2026, 10, day)) });
+    const groups = groupByBlock(blocks, [at("A", -78.5315, "RESOLVED", 1), at("B", -78.5315, "RESOLVED", 3), at("C", -78.5295, "REPORTED", 2), at("D", -78.5, "RESOLVED", 4)], ["REPORTED"]);
+    expect(groups.map((group) => [group.label, group.total, group.open])).toEqual([
+      ["Cuadra en Av. Bagua", 1, 1],
+      ["Cuadra entre Jr. Lima y Jr. Ica", 2, 0],
+      ["Fuera de las cuadras trazadas", 1, 0],
+    ]);
+    expect(groups[1]!.incidents.map((incident) => incident.code)).toEqual(["B", "A"]);
   });
 
   it("resume las métricas del modelo elegido sin fallar con JSON desconocido", () => {

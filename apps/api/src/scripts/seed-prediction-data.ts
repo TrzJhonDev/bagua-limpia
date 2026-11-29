@@ -4,17 +4,17 @@ import { config as loadEnvironment } from "dotenv";
 import { createDatabaseAdapter } from "../prisma/database-adapter";
 import { IncidentStatus, PrismaClient } from "../generated/prisma/client";
 import { assertDevelopmentDatabase, developmentDatabaseOptionsFromEnvironment } from "../config/development-database";
-import { buildSectorCells, sectorBoundary } from "./prediction-context";
+import { SECTOR_NAME_PREFIX, buildSectorCells, sectorBoundary } from "./prediction-context";
 import { generateIncidentPoints, statusForAge } from "./prediction-seed";
 import { DAY_MS, buildHistory, seededRandom } from "./synthetic-common";
 
-// Genera incidencias SINTÉTICAS con historial de 24 meses y crea los sectores de análisis (cuadrícula recortada al límite de la
-// ciudad de Bagua + puntos de interés de OpenStreetMap) para el módulo de predicción. Solo funciona contra la base de desarrollo
+// Genera incidencias SINTÉTICAS con historial de 24 meses y crea las zonas de análisis (grupos de cuadras de la ciudad de
+// Bagua + puntos de interés de OpenStreetMap) para el módulo de predicción. Solo funciona contra la base de desarrollo
 // verificada y todo queda marcado como sintético (is_synthetic = true). No usa tu sesión ni la API: escribe directo en la base,
 // igual que db:seed:synthetic.
 //
-// Uso: pnpm --filter @bagua-limpia/api db:seed:prediccion -- --cantidad 1200
-//      pnpm --filter @bagua-limpia/api db:seed:prediccion -- --cantidad 1200 --semilla 2026 --dias 730
+// Uso: pnpm --filter @bagua-limpia/api db:seed:prediccion -- --cantidad 5000
+//      pnpm --filter @bagua-limpia/api db:seed:prediccion -- --cantidad 5000 --semilla 2026 --dias 730
 //      pnpm --filter @bagua-limpia/api db:seed:prediccion -- --agregar --cantidad 100   (suma más sin borrar lo existente)
 //      pnpm --filter @bagua-limpia/api db:seed:prediccion -- --agregar --cantidad 40 --dias 10 --resueltas   (recientes y resueltas)
 //      pnpm --filter @bagua-limpia/api db:seed:prediccion -- --limpiar
@@ -22,10 +22,12 @@ import { DAY_MS, buildHistory, seededRandom } from "./synthetic-common";
 loadEnvironment({ path: resolve(process.cwd(), "../../.env") });
 
 const CODE_PREFIX = "BL-PRED-";
-const SECTOR_PREFIX = "Cuadrante ";
+// Incluye el nombre de la versión anterior (cuadrícula) para que --limpiar también la borre.
+const LEGACY_SECTOR_PREFIX = "Cuadrante ";
+const SECTOR_PREFIXES = [SECTOR_NAME_PREFIX, LEGACY_SECTOR_PREFIX];
 const BATCH_SIZE = 300;
 const MAX_COUNT = 20000;
-const DEFAULT_COUNT = 1200;
+const DEFAULT_COUNT = 5000;
 const DEFAULT_DAYS = 730;
 const DEFAULT_SEED = 2026;
 
@@ -53,7 +55,7 @@ async function main() {
       await prisma.incidentAssignment.deleteMany({ where: { incidentId: { in: ids } } });
       const incidents = await prisma.incident.deleteMany({ where: { id: { in: ids } } });
 
-      const sectors = await prisma.sector.findMany({ where: { isSynthetic: true, name: { startsWith: SECTOR_PREFIX } }, select: { id: true } });
+      const sectors = await prisma.sector.findMany({ where: { isSynthetic: true, OR: SECTOR_PREFIXES.map((prefix) => ({ name: { startsWith: prefix } })) }, select: { id: true } });
       const sectorIds = sectors.map((sector) => sector.id);
       const predictions = await prisma.prediction.deleteMany({ where: { sectorId: { in: sectorIds } } });
       const versions = await prisma.modelVersion.deleteMany({ where: { metrics: { path: ["synthetic"], equals: true }, predictions: { none: {} } } });
@@ -81,8 +83,12 @@ async function main() {
     const codeOffset = last ? Number(last.publicCode.slice(CODE_PREFIX.length)) : 0;
     if (!Number.isInteger(codeOffset)) throw new Error("No se pudo leer el último código de las incidencias de predicción.");
 
+    const legacy = await prisma.sector.count({ where: { isSynthetic: true, active: true, name: { startsWith: LEGACY_SECTOR_PREFIX } } });
+    if (legacy > 0) throw new Error("Quedan sectores de la cuadrícula anterior. Ejecuta primero con --limpiar.");
+
     const random = seededRandom(append ? seed + codeOffset : seed);
     const cells = buildSectorCells();
+    const blockLabels = new Map(cells.flatMap((cell) => cell.blocks.map((block) => [block.code, block.label] as const)));
     const sectorIds = new Map<string, string>();
     for (const cell of cells) {
       const boundary = sectorBoundary(cell);
@@ -93,7 +99,7 @@ async function main() {
       });
       sectorIds.set(cell.code, sector.id);
     }
-    console.log(`Sectores de análisis listos: ${cells.length} (cuadrícula recortada al límite de Bagua, con puntos de interés de OpenStreetMap).`);
+    console.log(`Zonas de análisis listas: ${cells.length} (${blockLabels.size} cuadras y áreas abiertas dentro de Bagua, con datos de OpenStreetMap).`);
 
     const now = Date.now();
     const points = generateIncidentPoints(cells, count, now, days, random);
@@ -116,7 +122,7 @@ async function main() {
           status,
           latitude: point.latitude,
           longitude: point.longitude,
-          addressReference: "Ubicación sintética de prueba",
+          addressReference: `${blockLabels.get(point.blockCode)!} (ubicación sintética)`.slice(0, 300),
           isSynthetic: true,
           createdAt: point.createdAt,
           updatedAt: point.createdAt,

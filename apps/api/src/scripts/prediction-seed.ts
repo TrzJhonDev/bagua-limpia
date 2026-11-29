@@ -1,21 +1,27 @@
 import { IncidentStatus } from "../generated/prisma/client";
-import { countPois, type PoiKind, type SectorCell } from "./prediction-context";
-import { pointInPolygon } from "./prediction-geometry";
+import { BAGUA_CITY_BOUNDARY, countPois, type Block, type PoiKind, type PointOfInterest, type SectorCell } from "./prediction-context";
+import { pointInPolygon, type LonLat } from "./prediction-geometry";
 import { DAY_MS, between, gaussian, pickWeighted, type Random } from "./synthetic-common";
 
 // Generador de incidencias SINTÉTICAS con estructura temporal y territorial, para entrenar y probar el módulo de predicción.
 // Las reglas son declaradas y simples (el modelo solo podrá aprender estas reglas, no el comportamiento real de Bagua):
-//  - los sectores con mercado, hospital, terminal o colegios acumulan más residuos;
+//  - las zonas con mercado, hospital, terminal o colegios acumulan más residuos, sobre todo en las cuadras cercanas;
+//  - una zona con más cuadras acumula más, y el terreno sin calles trazadas casi no recibe reportes;
+//  - cada punto cae junto a una calle, dentro de una cuadra;
 //  - el lunes concentra más reportes (acumulación del fin de semana) y el domingo menos;
 //  - la temporada de lluvias (diciembre a abril) y las semanas con feriado aumentan los reportes;
-//  - parte de las incidencias son reincidencias: aparecen días después, cerca de una anterior del mismo sector.
+//  - parte de las incidencias son reincidencias: aparecen días después, casi siempre en la misma cuadra que una anterior.
 
-export type GeneratedPoint = { sectorCode: string; latitude: number; longitude: number; createdAt: Date; recurrence: boolean };
+export type GeneratedPoint = { sectorCode: string; blockCode: string; latitude: number; longitude: number; createdAt: Date; recurrence: boolean };
 
 const LIMA_OFFSET_MS = 5 * 3_600_000;
 const POI_WEIGHT: Record<PoiKind, number> = { mercado: 2.6, hospital: 1.1, terminal: 1.2, colegio: 0.3 };
 const WEEKDAY_FACTOR = [0.7, 1.35, 1.1, 1.0, 1.0, 1.1, 0.9]; // domingo … sábado
 const RECURRENCE_SHARE = 0.22;
+const SAME_BLOCK_SHARE = 0.7; // proporción de reincidencias que vuelven a la misma cuadra
+const TYPICAL_BLOCKS = 4; // cuadras de una zona corriente
+const METERS_PER_DEGREE = 110_700; // suficiente a la latitud de Bagua
+const STREET_OFFSET_M = 6; // distancia desde el borde de la cuadra hacia dentro
 
 // Feriados nacionales de fecha fija del Perú (mes 1-12, día).
 const FIXED_HOLIDAYS: [number, number][] = [[1, 1], [5, 1], [6, 29], [7, 28], [7, 29], [8, 30], [10, 8], [11, 1], [12, 8], [12, 9], [12, 25]];
@@ -50,32 +56,65 @@ export function dateIntensity(instant: number, now: number, spanMs: number) {
 
 export function sectorWeight(cell: SectorCell) {
   const counts = countPois(cell.pois);
-  // Base proporcional a la superficie (un sector más grande acumula más) más lo que aportan los puntos de interés.
-  return 0.5 * Math.max(cell.areaRatio, 0.3) + (Object.keys(counts) as PoiKind[]).reduce((sum, kind) => sum + counts[kind] * POI_WEIGHT[kind], 0);
+  // Base según la cantidad de cuadras (una zona más grande acumula más) más lo que aportan los puntos de interés.
+  const blocks = cell.blocks.filter((block) => !block.open).length;
+  const base = 0.5 * Math.min(Math.max(blocks / TYPICAL_BLOCKS, 0.3), 1.8);
+  return base + (Object.keys(counts) as PoiKind[]).reduce((sum, kind) => sum + counts[kind] * POI_WEIGHT[kind], 0);
 }
 
-// El punto siempre cae dentro del contorno del sector (recortado al límite de la ciudad), no solo en su rectángulo.
-function pointInCell(cell: SectorCell, random: Random, near?: { latitude: number; longitude: number }) {
-  const { south, west, north, east } = cell.bounds;
-  for (let attempt = 0; attempt < 200; attempt += 1) {
-    let latitude: number;
-    let longitude: number;
-    if (near) {
-      latitude = near.latitude + gaussian(random) * 0.0006;
-      longitude = near.longitude + gaussian(random) * 0.0006;
-    } else if (cell.pois.length > 0 && random() < 0.65) {
-      const poi = cell.pois[Math.floor(random() * cell.pois.length)]!;
-      latitude = poi.latitude + gaussian(random) * 0.0012;
-      longitude = poi.longitude + gaussian(random) * 0.0012;
-    } else {
-      latitude = between(south, north, random);
-      longitude = between(west, east, random);
-    }
-    if (latitude > south && latitude < north && longitude > west && longitude < east && pointInPolygon(longitude, latitude, cell.ring)) {
-      return { latitude: Number(latitude.toFixed(6)), longitude: Number(longitude.toFixed(6)) };
+// Las cuadras cercanas a un punto de interés reciben más reportes.
+function blockWeights(cell: SectorCell, poi: PointOfInterest | null): [Block, number][] {
+  const urban = cell.blocks.filter((block) => !block.open);
+  return (urban.length > 0 ? urban : cell.blocks).map((block) => {
+    if (!poi) return [block, 1];
+    const meters = Math.hypot(block.interior[0] - poi.longitude, block.interior[1] - poi.latitude) * METERS_PER_DEGREE;
+    return [block, 1 / (1 + (meters / 60) ** 2)];
+  });
+}
+
+// El borde de la ciudad no es una calle: ahí no se colocan puntos.
+function onCityLimit([longitude, latitude]: LonLat) {
+  return BAGUA_CITY_BOUNDARY.some((from, index) => {
+    const to = BAGUA_CITY_BOUNDARY[(index + 1) % BAGUA_CITY_BOUNDARY.length]!;
+    const dx = to[0] - from[0];
+    const dy = to[1] - from[1];
+    const length = dx * dx + dy * dy;
+    const t = length === 0 ? 0 : Math.max(0, Math.min(1, ((longitude - from[0]) * dx + (latitude - from[1]) * dy) / length));
+    return Math.hypot(longitude - from[0] - t * dx, latitude - from[1] - t * dy) * METERS_PER_DEGREE < 8;
+  });
+}
+
+/** Un punto junto a una calle: sobre el borde de la cuadra, unos metros hacia dentro. */
+export function pointBesideStreet(block: Block, random: Random) {
+  const edges = block.ring.map((from, index) => {
+    const to = block.ring[(index + 1) % block.ring.length]!;
+    return [[from, to], Math.hypot(to[0] - from[0], to[1] - from[1])] as [[LonLat, LonLat], number];
+  });
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    const [from, to] = pickWeighted(edges, random);
+    const t = between(0.1, 0.9, random);
+    const edge: LonLat = [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t];
+    if (onCityLimit(edge)) continue;
+    const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    if (length === 0) continue;
+    const offset = (STREET_OFFSET_M + Math.abs(gaussian(random)) * 2) / METERS_PER_DEGREE;
+    const normal: LonLat = [-(to[1] - from[1]) / length, (to[0] - from[0]) / length];
+    for (const side of [1, -1]) {
+      const longitude = Number((edge[0] + normal[0] * offset * side).toFixed(6));
+      const latitude = Number((edge[1] + normal[1] * offset * side).toFixed(6));
+      if (pointInPolygon(longitude, latitude, block.ring)) return { latitude, longitude };
     }
   }
-  return { latitude: Number(cell.interior[1].toFixed(6)), longitude: Number(cell.interior[0].toFixed(6)) };
+  return { latitude: Number(block.interior[1].toFixed(6)), longitude: Number(block.interior[0].toFixed(6)) };
+}
+
+function pointInZone(cell: SectorCell, random: Random, previousBlock?: string) {
+  let block = previousBlock && random() < SAME_BLOCK_SHARE ? cell.blocks.find((item) => item.code === previousBlock) : undefined;
+  if (!block) {
+    const poi = cell.pois.length > 0 && random() < 0.65 ? cell.pois[Math.floor(random() * cell.pois.length)]! : null;
+    block = pickWeighted(blockWeights(cell, poi), random);
+  }
+  return { blockCode: block.code, ...pointBesideStreet(block, random) };
 }
 
 export function generateIncidentPoints(cells: SectorCell[], count: number, now: number, days: number, random: Random): GeneratedPoint[] {
@@ -90,7 +129,7 @@ export function generateIncidentPoints(cells: SectorCell[], count: number, now: 
     const instant = now - random() * spanMs;
     if (random() * maxIntensity > dateIntensity(instant, now, spanMs)) continue;
     const cell = pickWeighted(sectorWeights, random);
-    base.push({ sectorCode: cell.code, ...pointInCell(cell, random), createdAt: new Date(instant), recurrence: false });
+    base.push({ sectorCode: cell.code, ...pointInZone(cell, random), createdAt: new Date(instant), recurrence: false });
   }
 
   const byCode = new Map(cells.map((cell) => [cell.code, cell]));
@@ -101,7 +140,7 @@ export function generateIncidentPoints(cells: SectorCell[], count: number, now: 
     if (instant > now) continue;
     points.push({
       sectorCode: parent.sectorCode,
-      ...pointInCell(byCode.get(parent.sectorCode)!, random, parent),
+      ...pointInZone(byCode.get(parent.sectorCode)!, random, parent.blockCode),
       createdAt: new Date(instant),
       recurrence: true,
     });

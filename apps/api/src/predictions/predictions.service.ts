@@ -4,12 +4,35 @@ import { IncidentStatus } from "../generated/prisma/client";
 import { FeatureFlagsService } from "../feature-flags/feature-flags.service";
 import { BAGUA_URBAN_SERVICE_AREA } from "../incidents/location-policy";
 import { PrismaService } from "../prisma/prisma.service";
-import { parseSectorBoundary, recentWeekKeys, summarizeMetrics, weeklyHistory } from "./prediction-view";
+import { groupByBlock, locateBlock, locateSector, parseSectorBoundary, recentWeekKeys, summarizeMetrics, weeklyHistory, type LocatedIncident, type SectorBlock } from "./prediction-view";
 
 const HISTORY_WEEKS = 12;
+const RECENT_DAYS = 28; // incidencias que se dibujan en el mapa de predicción
+const PLACES_DAYS = 90; // incidencias que se listan por cuadra en la pantalla de zonas
 const OPEN_STATUSES: IncidentStatus[] = [IncidentStatus.REPORTED, IncidentStatus.VERIFIED, IncidentStatus.IN_PROGRESS, IncidentStatus.REOPENED];
 
 const MAP_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+
+const LOCATION_FIELDS = { sectorId: true, publicCode: true, status: true, latitude: true, longitude: true, createdAt: true } as const;
+
+type LocationRow = { sectorId: string | null; publicCode: string; status: IncidentStatus; latitude: unknown; longitude: unknown; createdAt: Date };
+
+// Cada incidencia pertenece a la zona con la que se guardó; si no tiene (registrada por una persona), a la que contiene su punto.
+function bySectorLocation(sectors: { id: string; blocks: SectorBlock[] }[], rows: LocationRow[]) {
+  const known = new Set(sectors.map((sector) => sector.id));
+  const result = new Map<string, (LocatedIncident & { assigned: boolean })[]>();
+  for (const row of rows) {
+    const latitude = Number(row.latitude);
+    const longitude = Number(row.longitude);
+    const assigned = row.sectorId !== null && known.has(row.sectorId);
+    const sectorId = assigned ? row.sectorId! : locateSector(sectors, latitude, longitude)?.id;
+    if (!sectorId) continue;
+    const list = result.get(sectorId) ?? [];
+    list.push({ code: row.publicCode, status: row.status, latitude, longitude, createdAt: row.createdAt, assigned });
+    result.set(sectorId, list);
+  }
+  return result;
+}
 
 @Injectable()
 export class PredictionsService {
@@ -44,8 +67,8 @@ export class PredictionsService {
     const [sectors, incidents, versions] = await Promise.all([
       this.prisma.db.sector.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
       this.prisma.db.incident.findMany({
-        where: { sectorId: { not: null }, status: { not: IncidentStatus.REJECTED }, createdAt: { gte: since } },
-        select: { sectorId: true, createdAt: true },
+        where: { status: { not: IncidentStatus.REJECTED }, createdAt: { gte: since } },
+        select: LOCATION_FIELDS,
       }),
       predictive
         ? this.prisma.db.modelVersion.findMany({ orderBy: { createdAt: "desc" }, take: 20, include: { approvedBy: { select: { fullName: true } } } })
@@ -58,7 +81,10 @@ export class PredictionsService {
 
     const predictions = selected ? await this.prisma.db.prediction.findMany({ where: { modelVersionId: selected.id } }) : [];
     const bySector = new Map(predictions.map((prediction) => [prediction.sectorId, prediction]));
-    const history = weeklyHistory(incidents, weekKeys);
+    const geometries = sectors.map((sector) => ({ id: sector.id, ...parseSectorBoundary(sector.boundary) }));
+    const located = bySectorLocation(geometries, incidents);
+    const history = weeklyHistory([...located].flatMap(([sectorId, rows]) => rows.map((row) => ({ sectorId, createdAt: row.createdAt }))), weekKeys);
+    const recentSince = now.getTime() - RECENT_DAYS * 86_400_000;
     const metrics = selected && typeof selected.metrics === "object" && selected.metrics !== null && !Array.isArray(selected.metrics)
       ? (selected.metrics as Record<string, unknown>)
       : null;
@@ -108,8 +134,8 @@ export class PredictionsService {
             usedIncidents: metrics.incidencias_usadas ?? null,
           }
         : null,
-      sectors: sectors.map((sector) => {
-        const geometry = parseSectorBoundary(sector.boundary);
+      sectors: sectors.map((sector, position) => {
+        const geometry = geometries[position]!;
         const prediction = bySector.get(sector.id);
         return {
           id: sector.id,
@@ -118,6 +144,18 @@ export class PredictionsService {
           isSynthetic: sector.isSynthetic,
           ring: geometry.ring,
           poiCounts: geometry.poiCounts,
+          blocks: geometry.blocks,
+          recent: (located.get(sector.id) ?? [])
+            .filter((row) => row.createdAt.getTime() >= recentSince)
+            .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+            .map((row) => ({
+              code: row.code,
+              status: row.status,
+              latitude: row.latitude,
+              longitude: row.longitude,
+              createdAt: row.createdAt.toISOString(),
+              place: locateBlock(geometry.blocks, row.latitude, row.longitude)?.label ?? "Fuera de las cuadras trazadas",
+            })),
           history: history.get(sector.id) ?? new Array<number>(weekKeys.length).fill(0),
           // Incidencias ya ocurridas en la semana predicha, para contrastar lo previsto con lo real.
           actual: targetIndex >= 0 ? (history.get(sector.id)?.[targetIndex] ?? 0) : null,
@@ -129,26 +167,30 @@ export class PredictionsService {
     };
   }
 
-  /** Vista descriptiva por sector (no depende de la predicción): volumen, abiertas y puntos de interés. */
+  /** Vista descriptiva por zona (no depende de la predicción): volumen, abiertas, puntos de interés y en qué cuadras están. */
   async sectors(now: Date = new Date()) {
-    const since90 = new Date(now.getTime() - 90 * 86_400_000);
-    const notRejected = { sectorId: { not: null }, status: { not: IncidentStatus.REJECTED } } as const;
-    const [sectors, totals, recent, open, risk] = await Promise.all([
+    const since = new Date(now.getTime() - PLACES_DAYS * 86_400_000);
+    const [sectors, totals, relevant, risk] = await Promise.all([
       this.prisma.db.sector.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
-      this.prisma.db.incident.groupBy({ by: ["sectorId"], where: notRejected, _count: { _all: true } }),
-      this.prisma.db.incident.groupBy({ by: ["sectorId"], where: { ...notRejected, createdAt: { gte: since90 } }, _count: { _all: true } }),
-      this.prisma.db.incident.groupBy({ by: ["sectorId"], where: { sectorId: { not: null }, status: { in: OPEN_STATUSES } }, _count: { _all: true } }),
+      this.prisma.db.incident.groupBy({ by: ["sectorId"], where: { sectorId: { not: null }, status: { not: IncidentStatus.REJECTED } }, _count: { _all: true } }),
+      // Abiertas de cualquier fecha, las de los últimos 90 días y todas las que no se guardaron con zona.
+      this.prisma.db.incident.findMany({
+        where: { status: { not: IncidentStatus.REJECTED }, OR: [{ status: { in: OPEN_STATUSES } }, { createdAt: { gte: since } }, { sectorId: null }] },
+        select: LOCATION_FIELDS,
+      }),
       this.currentRisk(),
     ]);
-    const count = (rows: { sectorId: string | null; _count: { _all: number } }[]) => new Map(rows.map((row) => [row.sectorId, row._count._all]));
-    const totalBy = count(totals);
-    const recentBy = count(recent);
-    const openBy = count(open);
+    const totalBy = new Map(totals.map((row) => [row.sectorId, row._count._all]));
+    const geometries = sectors.map((sector) => ({ id: sector.id, ...parseSectorBoundary(sector.boundary) }));
+    const located = bySectorLocation(geometries, relevant);
     return {
       feature: await this.flags.getPredictionStatus(),
-      sectors: sectors.map((sector) => {
-        const geometry = parseSectorBoundary(sector.boundary);
+      placesDays: PLACES_DAYS,
+      sectors: sectors.map((sector, position) => {
+        const geometry = geometries[position]!;
         const prediction = risk.get(sector.id);
+        const rows = located.get(sector.id) ?? [];
+        const shown = rows.filter((row) => row.createdAt >= since || OPEN_STATUSES.includes(row.status as IncidentStatus));
         return {
           id: sector.id,
           name: sector.name,
@@ -157,9 +199,11 @@ export class PredictionsService {
           note: geometry.note,
           poiCounts: geometry.poiCounts,
           pois: geometry.pois,
-          total: totalBy.get(sector.id) ?? 0,
-          last90Days: recentBy.get(sector.id) ?? 0,
-          open: openBy.get(sector.id) ?? 0,
+          blockCount: geometry.blocks.filter((block) => !block.open).length,
+          total: (totalBy.get(sector.id) ?? 0) + rows.filter((row) => !row.assigned).length,
+          last90Days: rows.filter((row) => row.createdAt >= since).length,
+          open: rows.filter((row) => OPEN_STATUSES.includes(row.status as IncidentStatus)).length,
+          places: groupByBlock(geometry.blocks, shown, OPEN_STATUSES),
           riskLevel: prediction?.riskLevel ?? null,
           probability: prediction?.probability ?? null,
         };

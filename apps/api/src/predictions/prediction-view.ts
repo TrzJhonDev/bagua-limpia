@@ -1,15 +1,20 @@
-// Lógica pura del módulo de predicción: semanas de Lima, historial por sector y lectura segura de los JSON guardados.
+// Lógica pura del módulo de predicción: semanas de Lima, historial por zona, ubicación por cuadra y lectura segura de los JSON
+// guardados.
+
+import { pointInPolygon, type LonLat } from "../scripts/prediction-geometry";
 
 const LIMA_OFFSET_MS = 5 * 3_600_000;
 const DAY_MS = 86_400_000;
 
 export type PoiCounts = { mercado: number; hospital: number; terminal: number; colegio: number };
+export type SectorBlock = { code: string; label: string; open: boolean; ring: [number, number][] }; // [latitud, longitud]
 export type SectorGeometry = {
   code: string | null;
   note: string | null;
   poiCounts: PoiCounts;
   pois: { name: string; kind: string; latitude: number; longitude: number }[];
   ring: [number, number][]; // [latitud, longitud]
+  blocks: SectorBlock[];
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -20,6 +25,14 @@ function toNumber(value: unknown) {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
+// GeoJSON guarda [longitud, latitud]; el mapa usa [latitud, longitud].
+function toLatLngRing(value: unknown) {
+  const pairs: unknown[] = Array.isArray(value) ? value : [];
+  return pairs
+    .filter((pair): pair is [number, number] => Array.isArray(pair) && typeof pair[0] === "number" && typeof pair[1] === "number")
+    .map(([longitude, latitude]) => [latitude, longitude] as [number, number]);
+}
+
 /** Lee el GeoJSON (Feature) que guarda el sembrador, sin confiar en su forma. */
 export function parseSectorBoundary(boundary: unknown): SectorGeometry {
   const feature = isRecord(boundary) ? boundary : {};
@@ -27,10 +40,16 @@ export function parseSectorBoundary(boundary: unknown): SectorGeometry {
   const counts = isRecord(properties.poiCounts) ? properties.poiCounts : {};
   const geometry = isRecord(feature.geometry) ? feature.geometry : {};
   const rings = Array.isArray(geometry.coordinates) ? geometry.coordinates : [];
-  const outer: unknown[] = Array.isArray(rings[0]) ? rings[0] : [];
-  const ring = outer
-    .filter((pair): pair is [number, number] => Array.isArray(pair) && typeof pair[0] === "number" && typeof pair[1] === "number")
-    .map(([longitude, latitude]) => [latitude, longitude] as [number, number]);
+  const ring = toLatLngRing(rings[0]);
+  const blocks = (Array.isArray(properties.blocks) ? properties.blocks : [])
+    .filter(isRecord)
+    .map((block) => ({
+      code: typeof block.code === "string" ? block.code : "",
+      label: typeof block.label === "string" ? block.label : "Cuadra sin nombre",
+      open: block.open === true,
+      ring: toLatLngRing(block.ring),
+    }))
+    .filter((block) => block.code !== "" && block.ring.length >= 3);
   const pois = Array.isArray(properties.pois)
     ? properties.pois.filter(isRecord).map((poi) => ({
         name: typeof poi.name === "string" ? poi.name : "Punto de interés",
@@ -45,7 +64,41 @@ export function parseSectorBoundary(boundary: unknown): SectorGeometry {
     poiCounts: { mercado: toNumber(counts.mercado), hospital: toNumber(counts.hospital), terminal: toNumber(counts.terminal), colegio: toNumber(counts.colegio) },
     pois,
     ring,
+    blocks,
   };
+}
+
+function contains(ring: [number, number][], latitude: number, longitude: number) {
+  return pointInPolygon(longitude, latitude, ring.map(([lat, lon]) => [lon, lat] as LonLat));
+}
+
+/** Cuadra de la zona en la que cae el punto; null si no cae en ninguna. */
+export function locateBlock(blocks: SectorBlock[], latitude: number, longitude: number) {
+  return blocks.find((block) => contains(block.ring, latitude, longitude)) ?? null;
+}
+
+/** Zona que contiene el punto (para incidencias que no se guardaron con zona). */
+export function locateSector<T extends { blocks: SectorBlock[] }>(sectors: T[], latitude: number, longitude: number) {
+  return sectors.find((sector) => locateBlock(sector.blocks, latitude, longitude) !== null) ?? null;
+}
+
+export type LocatedIncident = { code: string; status: string; latitude: number; longitude: number; createdAt: Date };
+
+/** Incidencias de una zona agrupadas por cuadra: primero las que tienen más pendientes y luego las que acumulan más. */
+export function groupByBlock(blocks: SectorBlock[], incidents: LocatedIncident[], openStatuses: readonly string[]) {
+  const groups = new Map<string, { blockCode: string | null; label: string; total: number; open: number; incidents: { code: string; status: string; createdAt: string; open: boolean }[] }>();
+  const ordered = [...incidents].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  for (const incident of ordered) {
+    const block = locateBlock(blocks, incident.latitude, incident.longitude);
+    const key = block?.code ?? "";
+    const group = groups.get(key) ?? { blockCode: block?.code ?? null, label: block?.label ?? "Fuera de las cuadras trazadas", total: 0, open: 0, incidents: [] };
+    const open = openStatuses.includes(incident.status);
+    group.total += 1;
+    if (open) group.open += 1;
+    group.incidents.push({ code: incident.code, status: incident.status, createdAt: incident.createdAt.toISOString(), open });
+    groups.set(key, group);
+  }
+  return [...groups.values()].sort((a, b) => b.open - a.open || b.total - a.total || a.label.localeCompare(b.label, "es"));
 }
 
 /** Lunes (en hora de Lima) de la semana que contiene el instante, como «AAAA-MM-DD». */

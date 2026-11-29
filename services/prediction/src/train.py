@@ -36,7 +36,7 @@ def main(argv: list[str] | None = None) -> int:
         result = train_and_predict(incidents, sectors, today, seed=args.semilla)
         metrics = result.metrics
         chosen = metrics["modelos"][metrics["modelo_elegido"]]["prueba"]
-        print(f"Incidencias usadas: {metrics['incidencias_usadas']} en {metrics['sectores']} sectores.")
+        print(f"Incidencias usadas: {metrics['incidencias_usadas']} en {metrics['sectores']} zonas.")
         for name, data in metrics["modelos"].items():
             test = data["prueba"]
             tag = " (referencia, no se elige)" if data.get("referencia") else ""
