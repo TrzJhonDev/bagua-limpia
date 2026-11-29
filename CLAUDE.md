@@ -19,7 +19,7 @@ Se ejecutan desde la raíz del repositorio (el entorno principal de desarrollo e
 
 ```powershell
 Copy-Item .env.example .env; pnpm install --frozen-lockfile; pnpm auth:init-secret   # preparación inicial
-pnpm dev            # web y api
+pnpm dev            # web y api (los scripts raíz usan `pnpm -r`; Windows bloquea el ejecutable de Turbo)
 pnpm dev:web / pnpm dev:api
 pnpm typecheck      # en la api ejecuta `prisma generate` antes
 pnpm test
@@ -87,7 +87,7 @@ Cuentas del personal: `infrastructure/scripts/create-admin.ps1` (pregunta el rol
 
 **Ubicaciones**: la geocodificación (Nominatim) pasa por la API (`citizen/incidents/locations/search|reverse`) y nunca se llama desde el navegador. `location-policy.ts` controla el área permitida.
 
-**La predicción** permanece desactivada por defecto (`PREDICTION_SYSTEM_ENABLED=false`, `PREDICTION_MODE=disabled|descriptive|predictive`) hasta contar con aprobación institucional. Existe el flujo completo con datos **sintéticos**: sembrador `db:seed:prediccion`, entrenador Python en `services/prediction` (solo base `bagua_limpia_dev`, nunca en Vercel), módulo `predictions` de la API (solo lectura y aprobación por un administrador; una versión nueva nunca se activa sola) y las pantallas `/admin/prediccion` y `/admin/sectores`. Los sectores son una cuadrícula de análisis recortada al límite de la ciudad de Bagua (21 sectores; no son límites administrativos), con puntos de interés de OpenStreetMap. Detalle en `docs/PREDICCION.md`.
+**La predicción** permanece desactivada por defecto (`PREDICTION_SYSTEM_ENABLED=false`, `PREDICTION_MODE=disabled|descriptive|predictive`) hasta contar con aprobación institucional. Existe el flujo completo con datos **sintéticos**: sembrador `db:seed:prediccion`, entrenador Python en `services/prediction` (solo base `bagua_limpia_dev`, nunca en Vercel), módulo `predictions` de la API (solo lectura y aprobación por un administrador; una versión nueva nunca se activa sola) y las pantallas `/admin/prediccion` y `/admin/sectores`. La unidad de predicción son 92 zonas de cuadras vecinas (378 cuadras trazadas con las calles de OpenStreetMap dentro de la ciudad de Bagua; no son límites administrativos), generadas con `services/prediction/tools/build_blocks.py` y guardadas en la tabla `sectors`. Detalle en `docs/PREDICCION.md`.
 
 ## Reglas de base de datos
 
