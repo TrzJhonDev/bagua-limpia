@@ -7,6 +7,8 @@ import type { LayerGroup, Map as LeafletMap } from "leaflet";
 import {
   explainSector,
   fitLabels,
+  groupByPlace,
+  incidentStatusLabels,
   formatMetric,
   formatProbability,
   generalizationLines,
@@ -75,6 +77,8 @@ type Leaflet = typeof import("leaflet");
 
 const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api";
 const dateFormatter = new Intl.DateTimeFormat("es-PE", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Lima" });
+const dayFormatter = new Intl.DateTimeFormat("es-PE", { day: "numeric", month: "short", timeZone: "America/Lima" });
+const HEAT_ROWS = 15; // con 92 zonas la tabla completa se despliega a pedido
 
 async function readError(response: Response) {
   const body = await response.json().catch(() => ({})) as { message?: string | string[] };
@@ -110,11 +114,9 @@ function RiskMap({ overview, selectedId, onSelect }: { overview: Overview; selec
       if (cancelled || !container.current || mapRef.current) return;
       leafletRef.current = L;
       const bounds = toLatLngBounds(L, overview.serviceArea.bounds);
-      const map = L.map(container.current, { zoomControl: true, attributionControl: true, maxZoom: overview.map.maxZoom });
+      const map = L.map(container.current, { zoomControl: true, attributionControl: true, maxZoom: overview.map.maxZoom, zoomSnap: 0.25, zoomDelta: 0.5 });
       L.tileLayer(overview.map.tileUrl, { attribution: overview.map.attribution, maxZoom: overview.map.maxZoom }).addTo(map);
       release = restrictMapToServiceArea(map, bounds);
-      const rings = overview.sectors.flatMap((sector) => sector.ring);
-      map.fitBounds(rings.length > 0 ? L.latLngBounds(rings) : bounds);
       layerRef.current = L.layerGroup().addTo(map);
       mapRef.current = map;
       setReady(true);
@@ -135,11 +137,13 @@ function RiskMap({ overview, selectedId, onSelect }: { overview: Overview; selec
     const layer = layerRef.current;
     if (!ready || !L || !layer) return;
     layer.clearLayers();
-    for (const sector of overview.sectors) {
+    // La zona elegida se dibuja al final para que su contorno y sus cuadras queden encima.
+    const ordered = [...overview.sectors].sort((a, b) => Number(a.id === selectedId) - Number(b.id === selectedId));
+    for (const sector of ordered) {
       if (sector.ring.length < 3) continue;
       const color = sector.riskLevel ? riskColors[sector.riskLevel] : "#8a9a90";
       const selected = sector.id === selectedId;
-      const polygon = L.polygon(sector.ring, { color: selected ? "#173022" : color, weight: selected ? 3 : 1.5, fillColor: color, fillOpacity: sector.riskLevel ? 0.45 : 0.18 });
+      const polygon = L.polygon(sector.ring, { color: selected ? "#173022" : "#33473a", weight: selected ? 3.5 : 1.2, fillColor: color, fillOpacity: selected ? 0.3 : sector.riskLevel ? 0.42 : 0.15 });
       const tip = document.createElement("div");
       const name = document.createElement("strong");
       name.textContent = sector.name;
@@ -149,33 +153,97 @@ function RiskMap({ overview, selectedId, onSelect }: { overview: Overview; selec
       polygon.bindTooltip(tip, { sticky: true });
       polygon.on("click", () => onSelect(sector.id));
       polygon.addTo(layer);
+      for (const block of sector.blocks ?? []) {
+        L.polygon(block.ring, { interactive: false, fill: false, color: selected ? "#173022" : "#ffffff", weight: selected ? 1.4 : 0.8, opacity: selected ? 0.9 : 0.75, dashArray: selected ? "4 3" : undefined }).addTo(layer);
+      }
       if (sector.code) {
         L.marker(L.latLngBounds(sector.ring).getCenter(), {
           interactive: false,
-          icon: L.divIcon({ className: "pred-map-code", html: `<span>${sector.code}</span>`, iconSize: [28, 20] }),
+          icon: L.divIcon({ className: "pred-map-code", html: `<span>${Number(sector.code)}</span>`, iconSize: [22, 16] }),
         }).addTo(layer);
+      }
+    }
+    // Incidencias de las últimas 4 semanas: un punto por cada una, con su cuadra.
+    for (const sector of ordered) {
+      const selected = sector.id === selectedId;
+      for (const incident of sector.recent ?? []) {
+        const tip = document.createElement("div");
+        const code = document.createElement("strong");
+        code.textContent = incident.code;
+        const detail = document.createElement("small");
+        detail.textContent = ` · ${incidentStatusLabels[incident.status] ?? incident.status} · ${dayFormatter.format(new Date(incident.createdAt))}`;
+        const place = document.createElement("div");
+        place.textContent = incident.place;
+        tip.append(code, detail, place);
+        L.circleMarker([incident.latitude, incident.longitude], { radius: selected ? 6 : 3, color: "#ffffff", weight: selected ? 1.5 : 0.8, fillColor: "#4a120c", fillOpacity: 1 })
+          .bindTooltip(tip)
+          .on("click", () => onSelect(sector.id))
+          .addTo(layer);
       }
     }
   }, [overview.sectors, selectedId, onSelect, ready]);
 
-  return <div ref={container} className="pred-map" role="application" aria-label="Mapa de riesgo por sector" />;
+  // El mapa se acerca a la zona elegida y vuelve a mostrar toda la ciudad al soltarla.
+  useEffect(() => {
+    const L = leafletRef.current;
+    const map = mapRef.current;
+    if (!ready || !L || !map) return;
+    const chosen = overview.sectors.find((sector) => sector.id === selectedId);
+    const rings = chosen ? chosen.ring : overview.sectors.flatMap((sector) => sector.ring);
+    if (rings.length > 0) map.fitBounds(L.latLngBounds(rings), { maxZoom: 17, padding: chosen ? [60, 60] : [8, 8] });
+  }, [overview.sectors, selectedId, ready]);
+
+  return <div ref={container} className="pred-map" role="application" aria-label="Mapa de riesgo por zona, con sus cuadras e incidencias" />;
+}
+
+function ZoneDetail({ sector, onClose }: { sector: PredictionSector; onClose: () => void }) {
+  const places = groupByPlace(sector.recent ?? []);
+  return (
+    <div className="pred-detail" aria-live="polite">
+      <div className="pred-detail-head">
+        <h3>{sector.name}</h3>
+        <button className="button secondary compact-button" type="button" onClick={onClose}>Ver toda la ciudad</button>
+      </div>
+      <p className="pred-detail-risk"><RiskBadge level={sector.riskLevel} /> {sector.probability !== null ? formatProbability(sector.probability) : null}</p>
+      <ul>{explainSector(sector).map((reason) => <li key={reason}>{reason}</li>)}</ul>
+      <h4>Dónde hubo incidencias (últimas 4 semanas)</h4>
+      {places.length === 0 ? <p className="report-note">Ninguna en este periodo.</p> : (
+        <ul className="pred-places">
+          {places.map(({ place, items }) => (
+            <li key={place}>
+              <strong>{place}</strong>
+              <span className="pred-place-codes">
+                {items.map((incident) => (
+                  <Link key={incident.code} href={`/admin/incidencias/${encodeURIComponent(incident.code)}`}>
+                    {incident.code} <small>{incidentStatusLabels[incident.status] ?? incident.status} · {dayFormatter.format(new Date(incident.createdAt))}</small>
+                  </Link>
+                ))}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
 }
 
 function HeatTable({ sectors, weekKeys, target, selectedId, onSelect }: { sectors: PredictionSector[]; weekKeys: string[]; target: string; selectedId: string | null; onSelect: (id: string) => void }) {
   const max = Math.max(0, ...sectors.flatMap((sector) => sector.history));
+  const [all, setAll] = useState(false);
+  const rows = all ? sectors : sectors.filter((sector, index) => index < HEAT_ROWS || sector.id === selectedId);
   return (
     <div className="report-table-wrap">
       <table className="pred-heat">
-        <caption className="sr-only">Incidencias por sector y semana, y riesgo para la semana siguiente</caption>
+        <caption className="sr-only">Incidencias por zona y semana, y riesgo para la semana siguiente</caption>
         <thead>
           <tr>
-            <th scope="col">Sector</th>
+            <th scope="col">Zona</th>
             {weekKeys.map((week) => <th key={week} scope="col">{shortWeekLabel(week)}</th>)}
             <th scope="col" className="pred-heat-next">Próxima semana<small>{target}</small></th>
           </tr>
         </thead>
         <tbody>
-          {sectors.map((sector) => (
+          {rows.map((sector) => (
             <tr key={sector.id} className={sector.id === selectedId ? "pred-heat-selected" : undefined} onClick={() => onSelect(sector.id)}>
               <th scope="row">{sector.name}</th>
               {sector.history.map((count, index) => <td key={weekKeys[index]} className={`pred-heat-cell pred-heat-${heatLevel(count, max)}`}>{count > 0 ? count : ""}</td>)}
@@ -185,6 +253,7 @@ function HeatTable({ sectors, weekKeys, target, selectedId, onSelect }: { sector
         </tbody>
       </table>
       <p className="report-legend"><span>Cada celda cuenta incidencias registradas en esa semana (máximo: {max}).</span></p>
+      {sectors.length > HEAT_ROWS ? <button className="button secondary compact-button" type="button" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Mostrar menos" : `Ver las ${sectors.length} zonas`}</button> : null}
     </div>
   );
 }
@@ -251,7 +320,7 @@ export function AdminPrediction({ canApprove }: { canApprove: boolean }) {
       <div className="report-card" role="alert">
         <h2>No se pudo cargar</h2>
         <p className="report-note">{error}</p>
-        <button className="compact-button" type="button" onClick={() => void load(modelId)}><RefreshCw aria-hidden="true" size={16} /> Reintentar</button>
+        <button className="button secondary compact-button" type="button" onClick={() => void load(modelId)}><RefreshCw aria-hidden="true" size={16} /> Reintentar</button>
       </div>
     );
   }
@@ -286,7 +355,7 @@ export function AdminPrediction({ canApprove }: { canApprove: boolean }) {
   return (
     <div className="report-body" aria-busy={loading}>
       {model?.synthetic || !model ? (
-        <p className="pred-synthetic"><FlaskConical aria-hidden="true" size={18} /><span><strong>Datos de demostración.</strong> {metrics?.warning ?? "Las incidencias y los sectores son sintéticos: el modelo solo aprende las reglas con que se generaron, no el comportamiento real de Bagua."}</span></p>
+        <p className="pred-synthetic"><FlaskConical aria-hidden="true" size={18} /><span><strong>Datos de demostración.</strong> {metrics?.warning ?? "Las incidencias y las zonas son de demostración: el modelo solo aprende las reglas con que se generaron, no el comportamiento real de Bagua."}</span></p>
       ) : null}
       {error ? <p className="admin-map-note-warning" role="alert">{error}</p> : null}
       {notice ? <p className="pred-notice" role="status"><CheckCircle2 aria-hidden="true" size={16} /> {notice}</p> : null}
@@ -304,7 +373,7 @@ export function AdminPrediction({ canApprove }: { canApprove: boolean }) {
           <section className="report-card pred-hero" aria-labelledby="pred-hero-title">
             <div className="pred-model-head">
               <div>
-                <h2 id="pred-hero-title">¿Qué sector necesita más atención del {targetText}?</h2>
+                <h2 id="pred-hero-title">¿Qué zona necesita más atención del {targetText}?</h2>
                 <p className="pred-hero-lead">{headlineSentence(ranked, targetText)}</p>
               </div>
               <span className={`pred-status pred-status-${status.tone}`}>{status.label}</span>
@@ -314,7 +383,7 @@ export function AdminPrediction({ canApprove }: { canApprove: boolean }) {
                 <li key={sector.id} className={`pred-top-card pred-top-${(sector.riskLevel ?? "BAJO").toLowerCase()}`}>
                   <span className="pred-top-rank" aria-hidden="true">{index + 1}</span>
                   <div className="pred-top-body">
-                    <p className="pred-top-title"><strong>{sector.name}</strong><RiskBadge level={sector.riskLevel} /></p>
+                    <p className="pred-top-title"><button type="button" className="pred-top-name" onClick={() => handleSelect(sector.id)}>{sector.name}</button><RiskBadge level={sector.riskLevel} /></p>
                     <p className="pred-top-prob">{formatProbability(sector.probability)} de probabilidad de que haya al menos una incidencia</p>
                     <ul>{explainSector(sector).map((reason) => <li key={reason}>{reason}</li>)}</ul>
                     {sector.actual !== null && sector.actual !== undefined ? <small>{overview.targetClosed ? "Ocurrió" : "Hasta ahora"}: {sector.actual} {sector.actual === 1 ? "incidencia" : "incidencias"} en esta semana.</small> : null}
@@ -334,8 +403,8 @@ export function AdminPrediction({ canApprove }: { canApprove: boolean }) {
           </section>
 
           <div className="report-tiles">
-            <Tile label="Probabilidad alta" value={String(counts.ALTO)} hint="Sectores donde es más probable que sí" tone={counts.ALTO > 0 ? "warn" : undefined} />
-            <Tile label="Probabilidad media" value={String(counts.MEDIO)} hint="Sectores en alerta" />
+            <Tile label="Probabilidad alta" value={String(counts.ALTO)} hint="Zonas donde es más probable que sí" tone={counts.ALTO > 0 ? "warn" : undefined} />
+            <Tile label="Probabilidad media" value={String(counts.MEDIO)} hint="Zonas en alerta" />
             <Tile label="Probabilidad baja" value={String(counts.BAJO)} hint="Sin alerta esta semana" tone="good" />
           </div>
         </>
@@ -343,16 +412,17 @@ export function AdminPrediction({ canApprove }: { canApprove: boolean }) {
 
       <div className="pred-split">
         <section className="report-card" aria-labelledby="pred-map-title">
-          <h2 id="pred-map-title">Mapa de Bagua por sector</h2>
+          <h2 id="pred-map-title">Mapa de Bagua por zonas y cuadras</h2>
           <RiskMap overview={overview} selectedId={selectedId} onSelect={handleSelect} />
           <p className="report-legend">
             {(["ALTO", "MEDIO", "BAJO"] as RiskLevel[]).map((level) => <span key={level}><i className="report-swatch" style={{ background: riskColors[level] }} /> {riskLabels[level]}</span>)}
-            <small>Toca un sector para ver sus motivos. Son sectores de análisis dentro de la ciudad de Bagua, no límites administrativos.</small>
+            <small>Toca una zona para acercarte y ver en qué cuadras hubo incidencias. Los puntos son las de las últimas 4 semanas. Las líneas blancas separan cuadras; las zonas no son límites administrativos.</small>
           </p>
         </section>
 
         <section className="report-card" aria-labelledby="pred-rank-title">
-          <h2 id="pred-rank-title">{predictive ? "Todos los sectores, de más a menos probable" : "Sectores con más actividad"}</h2>
+          {selected ? <ZoneDetail sector={selected} onClose={() => setSelectedId(null)} /> : null}
+          <h2 id="pred-rank-title">{predictive ? "Las 8 zonas más probables" : "Zonas con más actividad"}</h2>
           <ol className="pred-rank">
             {ranked.slice(0, 8).map((sector) => (
               <li key={sector.id}>
@@ -366,17 +436,11 @@ export function AdminPrediction({ canApprove }: { canApprove: boolean }) {
               </li>
             ))}
           </ol>
-          {selected ? (
-            <div className="pred-detail" aria-live="polite">
-              <h3>{selected.name}</h3>
-              <ul>{explainSector(selected).map((reason) => <li key={reason}>{reason}</li>)}</ul>
-            </div>
-          ) : null}
         </section>
       </div>
 
       <section className="report-card" aria-labelledby="pred-heat-title">
-        <h2 id="pred-heat-title">Historial: incidencias por sector y semana</h2>
+        <h2 id="pred-heat-title">Historial: incidencias por zona y semana</h2>
         <HeatTable sectors={ranked} weekKeys={overview.weekKeys} target={targetText} selectedId={selectedId} onSelect={handleSelect} />
       </section>
 
@@ -416,7 +480,7 @@ export function AdminPrediction({ canApprove }: { canApprove: boolean }) {
 
                 <section className="report-card" aria-labelledby="pred-metrics-title">
                   <h2 id="pred-metrics-title">Comparación de modelos</h2>
-                  <p className="report-note">{metrics.objective ?? "Probabilidad de al menos una incidencia en el sector durante la semana siguiente."}</p>
+                  <p className="report-note">{metrics.objective ?? "Probabilidad de al menos una incidencia en la zona durante la semana siguiente."}</p>
                   <div className="report-table-wrap">
                     <table className="report-table">
                       <caption className="sr-only">Comparación de modelos en el periodo de prueba</caption>
@@ -453,7 +517,7 @@ export function AdminPrediction({ canApprove }: { canApprove: boolean }) {
                             <td>{dateFormatter.format(new Date(version.createdAt))}</td>
                             <td>{formatMetric(version.f1)}</td>
                             <td><span className={`pred-status pred-status-${version.active ? "active" : "pending"}`}>{version.active ? "Activa" : "Pendiente"}</span></td>
-                            <td>{version.id !== model.id ? <button className="compact-button" type="button" onClick={() => setModelId(version.id)}>Ver</button> : <small>En pantalla</small>}</td>
+                            <td>{version.id !== model.id ? <button className="button secondary compact-button" type="button" onClick={() => setModelId(version.id)}>Ver</button> : <small>En pantalla</small>}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -466,7 +530,7 @@ export function AdminPrediction({ canApprove }: { canApprove: boolean }) {
         </details>
       ) : null}
 
-      <p className="report-note"><Info aria-hidden="true" size={14} style={{ verticalAlign: "-2px" }} /> La predicción apoya la decisión de supervisión; no asigna ni ordena trabajo por sí sola. Sectores y puntos de interés: © colaboradores de OpenStreetMap.</p>
+      <p className="report-note"><Info aria-hidden="true" size={14} style={{ verticalAlign: "-2px" }} /> La predicción apoya la decisión de supervisión; no asigna ni ordena trabajo por sí sola. Calles, cuadras y puntos de interés: © colaboradores de OpenStreetMap.</p>
     </div>
   );
 }

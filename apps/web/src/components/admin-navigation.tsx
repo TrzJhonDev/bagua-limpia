@@ -53,7 +53,7 @@ export async function AdminNavigation({ active, role }: { active: AdminSection; 
             <NavLink href="/admin/mapa" section="map" active={active} icon={<Map aria-hidden="true" />} label="Mapa" />
             {staff ? <NavLink href="/admin/reportes" section="reports" active={active} icon={<ChartColumn aria-hidden="true" />} label="Reportes" /> : null}
             {staff ? <NavLink href="/admin/prediccion" section="prediction" active={active} icon={<Sparkles aria-hidden="true" />} label="Predicción" /> : null}
-            {staff ? <NavLink href="/admin/sectores" section="sectors" active={active} icon={<Grid2x2 aria-hidden="true" />} label="Sectores" /> : null}
+            {staff ? <NavLink href="/admin/sectores" section="sectors" active={active} icon={<Grid2x2 aria-hidden="true" />} label="Zonas" /> : null}
           </div>
           <div className="side-group">
             <p className="side-group-title">Administración</p>

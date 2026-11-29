@@ -11,8 +11,8 @@ export default async function AdminSectorsPage() {
       <section className="admin-main">
         <header className="admin-header">
           <div>
-            <h1>Sectores</h1>
-            <p className="admin-subtitle">Cómo se reparten las incidencias por zona de Bagua, cuántas siguen abiertas y qué puntos de interés (mercado, hospitales, colegios) hay en cada una.</p>
+            <h1>Zonas y cuadras</h1>
+            <p className="admin-subtitle">En qué zonas y cuadras de Bagua hay incidencias, cuántas siguen sin resolver y qué puntos de interés (mercado, hospitales, colegios) hay cerca.</p>
             <small>{worker.fullName} · {worker.role}</small>
           </div>
           <span className="status-pill">Supervisión y administración</span>

@@ -22,7 +22,7 @@ export default async function SettingsPage() {
           <div className="settings-icon" aria-hidden="true"><BrainCircuit /></div>
           <div className="settings-content">
             <div className="settings-title">
-              <div><h2 id="prediction-settings-heading">Predicción de incidencias</h2><p>Estimación opcional de riesgo por sector y semana.</p></div>
+              <div><h2 id="prediction-settings-heading">Predicción de incidencias</h2><p>Estimación opcional de riesgo por zona y semana.</p></div>
             </div>
             <AdminPredictionSettings />
             <div className="requirements-list">

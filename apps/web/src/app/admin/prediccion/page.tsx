@@ -12,7 +12,7 @@ export default async function AdminPredictionPage() {
         <header className="admin-header">
           <div>
             <h1>Predicción de acumulación</h1>
-            <p className="admin-subtitle">Qué sectores tienen más probabilidad de acumular residuos la próxima semana, para planificar rutas y recursos. Apoya la decisión de supervisión.</p>
+            <p className="admin-subtitle">Qué zonas tienen más probabilidad de acumular residuos la próxima semana, para planificar rutas y recursos. Apoya la decisión de supervisión.</p>
             <small>{worker.fullName} · {worker.role}</small>
           </div>
           <span className="status-pill">Supervisión y administración</span>

@@ -111,11 +111,11 @@ export function AdminPredictionLearning({ metrics, baselinePrAuc }: { metrics: L
           </div>
           <ul className="pred-reading">
             {typeof test.exactitud === "number" && typeof test.exactitud_base === "number" ? (
-              <li><strong>Exactitud:</strong> en la prueba acierta {formatPercentMetric(test.exactitud)} de las semanas-sector y {accuracyVerdict(test.exactitud, test.exactitud_base)} la exactitud base ({formatPercentMetric(test.exactitud_base)}, la de responder siempre «no habrá incidencia»). Con clases desbalanceadas la exactitud sola engaña: por eso se mira también precisión, recall y PR-AUC.</li>
+              <li><strong>Exactitud:</strong> en la prueba acierta {formatPercentMetric(test.exactitud)} de las semanas-zona y {accuracyVerdict(test.exactitud, test.exactitud_base)} la exactitud base ({formatPercentMetric(test.exactitud_base)}, la de responder siempre «no habrá incidencia»). Con clases desbalanceadas la exactitud sola engaña: por eso se mira también precisión, recall y PR-AUC.</li>
             ) : null}
             <li><strong>PR-AUC:</strong> {formatMetric(test.pr_auc)} frente a {formatMetric(baselinePrAuc)} del azar informado. Cuanto más arriba de la línea base, más aporta el modelo.</li>
             <li><strong>Brier:</strong> error cuadrático de las probabilidades (0 es perfecto; menor es mejor).</li>
-            {typeof detail.exactitud_oob === "number" ? <li><strong>Exactitud OOB:</strong> {formatPercentMetric(detail.exactitud_oob)} (estimación interna del bosque con las filas que cada árbol no vio). Suele ser optimista porque las filas de una misma semana o sector se parecen; la medida confiable es la de prueba.</li> : null}
+            {typeof detail.exactitud_oob === "number" ? <li><strong>Exactitud OOB:</strong> {formatPercentMetric(detail.exactitud_oob)} (estimación interna del bosque con las filas que cada árbol no vio). Suele ser optimista porque las filas de una misma semana o zona se parecen; la medida confiable es la de prueba.</li> : null}
             <li><strong>Matriz en prueba:</strong> {test.vp} aciertos de acumulación, {test.fp} falsas alarmas, {test.fn} acumulaciones no avisadas y {test.vn} aciertos de «sin incidencia».</li>
           </ul>
 
@@ -166,12 +166,12 @@ export function PredictionHowItWorks() {
     <section className="report-card" aria-labelledby="pred-how-title">
       <h2 id="pred-how-title">Cómo se entrena, se reentrena y se comprueba</h2>
       <ol className="pred-steps">
-        <li><strong>Datos:</strong> cada incidencia tiene sector y fecha. Se agrupan por sector y semana (lunes a domingo, hora de Lima) y se cuenta cuántas hubo.</li>
-        <li><strong>Pregunta:</strong> con lo ocurrido hasta una semana, ¿habrá al menos una incidencia en ese sector la semana siguiente? Las variables son el historial reciente (1, 4 y 12 semanas), la época del año, los feriados y los puntos de interés del sector.</li>
+        <li><strong>Datos:</strong> cada incidencia tiene zona y fecha. Se agrupan por zona y semana (lunes a domingo, hora de Lima) y se cuenta cuántas hubo.</li>
+        <li><strong>Pregunta:</strong> con lo ocurrido hasta una semana, ¿habrá al menos una incidencia en esa zona la semana siguiente? Las variables son el historial reciente (1, 4 y 12 semanas), la época del año, los feriados y los puntos de interés de la zona.</li>
         <li><strong>Entrenamiento:</strong> las semanas se dividen en orden cronológico: 70 % para aprender, 15 % para validar y ajustar, 15 % para la prueba final. Nunca se mezcla el futuro con el pasado.</li>
         <li><strong>Comparación:</strong> se entrenan regresión logística y Random Forest; gana el de mayor PR-AUC en validación. El resultado se mide en la prueba, que el modelo nunca vio.</li>
         <li><strong>Reentrenamiento:</strong> «aprender con el tiempo» aquí significa volver a entrenar con todo el historial acumulado, no aprender en línea. Cada reentrenamiento crea una <em>versión nueva pendiente</em>; un administrador la revisa y la aprueba. Nada se activa solo.</li>
-        <li><strong>Comprobación real:</strong> cuando termina la semana predicha, se contrasta lo previsto con lo que ocurrió (columna «Ocurrió» del ranking). Si con el tiempo los sectores de riesgo alto acumulan más que los de riesgo bajo, el modelo está sirviendo.</li>
+        <li><strong>Comprobación real:</strong> cuando termina la semana predicha, se contrasta lo previsto con lo que ocurrió (columna «Ocurrió» del ranking). Si con el tiempo las zonas de riesgo alto acumulan más que las de riesgo bajo, el modelo está sirviendo.</li>
       </ol>
       <p className="report-note">El entrenamiento se ejecuta en un equipo (no en Vercel): <code>services/prediction/.venv/Scripts/python services/prediction/src/train.py</code>. Con datos sintéticos el modelo solo aprende las reglas del generador; con incidencias reales se reentrena igual.</p>
     </section>

@@ -1,4 +1,4 @@
-// Lógica pura de las pantallas de predicción y sectores (textos, orden, niveles de color).
+// Lógica pura de las pantallas de predicción y zonas (textos, orden, niveles de color).
 
 export type RiskLevel = "ALTO" | "MEDIO" | "BAJO";
 
@@ -6,12 +6,42 @@ export const riskLabels: Record<RiskLevel, string> = { ALTO: "Probabilidad alta"
 // Los colores del sistema: rojo, amarillo y verde; siempre acompañados de texto para no depender solo del color.
 export const riskColors: Record<RiskLevel, string> = { ALTO: "#c82727", MEDIO: "#fccd07", BAJO: "#10992e" };
 
+export type SectorBlock = { code: string; label: string; open: boolean; ring: [number, number][] };
+export type RecentIncident = { code: string; status: string; latitude: number; longitude: number; createdAt: string; place: string };
+
+export const incidentStatusLabels: Record<string, string> = {
+  REPORTED: "Reportada",
+  VERIFIED: "Verificada",
+  IN_PROGRESS: "En proceso",
+  RESOLVED: "Resuelta",
+  REJECTED: "Rechazada",
+  REOPENED: "Reabierta",
+};
+
+/** Incidencias recientes agrupadas por cuadra: primero las cuadras con más reportes. */
+export function groupByPlace<T extends { place: string }>(incidents: T[]) {
+  const groups = new Map<string, T[]>();
+  for (const incident of incidents) groups.set(incident.place, [...(groups.get(incident.place) ?? []), incident]);
+  return [...groups].map(([place, items]) => ({ place, items })).sort((a, b) => b.items.length - a.items.length || a.place.localeCompare(b.place, "es"));
+}
+
+/** Busca por número de zona o por calle, sin distinguir tildes ni mayúsculas. */
+export function matchesZone(zone: { name: string; places?: { label: string }[] }, query: string) {
+  const plain = (text: string) => text.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("es");
+  const wanted = plain(query.trim());
+  if (!wanted) return true;
+  if (/^\d{1,2}$/.test(wanted)) return zone.name.startsWith(`Zona ${wanted.padStart(2, "0")} `);
+  return plain([zone.name, ...(zone.places ?? []).map((place) => place.label)].join(" ")).includes(wanted);
+}
+
 export type PredictionSector = {
   id: string;
   name: string;
   code: string | null;
   isSynthetic: boolean;
   ring: [number, number][];
+  blocks?: SectorBlock[];
+  recent?: RecentIncident[];
   poiCounts: { mercado: number; hospital: number; terminal: number; colegio: number };
   history: number[];
   actual?: number | null;
@@ -132,7 +162,7 @@ export function explainSector(sector: ExplainableSector) {
   if (mercado + hospital + terminal > 0) {
     reasons.push(`Tiene ${describePois({ mercado, hospital, terminal, colegio: 0 })}, zonas donde suele acumularse más basura.`);
   } else if (colegio > 0) {
-    reasons.push(`Hay ${colegio === 1 ? "1 colegio" : `${colegio} colegios`} en el sector, con más movimiento de personas.`);
+    reasons.push(`Hay ${colegio === 1 ? "1 colegio" : `${colegio} colegios`} en la zona, con más movimiento de personas.`);
   }
   const labels = sector.factors.map((factor) => factor.factor);
   if (labels.includes("Semana con feriado")) reasons.push("La semana tiene feriado, cuando suelen aumentar los residuos.");
@@ -145,12 +175,12 @@ export function headlineSentence(ranked: { name: string; probability: number | n
   const flagged = ranked.filter((sector) => sector.probability !== null && sector.riskLevel !== "BAJO");
   const top = ranked[0];
   if (!top || top.probability === null) return "Todavía no hay una predicción para mostrar.";
-  const lead = `Para la semana del ${targetText}, el sector con más probabilidad de acumular residuos es ${top.name} (${percent(top.probability)}).`;
+  const lead = `Para la semana del ${targetText}, la zona con más probabilidad de acumular residuos es ${top.name} (${percent(top.probability)}).`;
   const others = flagged.slice(1, 3);
-  if (flagged.length === 0) return `${lead} Ningún sector supera el umbral de alerta.`;
+  if (flagged.length === 0) return `${lead} Ninguna zona supera el umbral de alerta.`;
   return others.length > 0
     ? `${lead} Le siguen ${others.map((sector) => `${sector.name} (${percent(sector.probability ?? 0)})`).join(" y ")}.`
-    : `${lead} Es el único sector en alerta.`;
+    : `${lead} Es la única zona en alerta.`;
 }
 
 export type TrustInput = {
@@ -164,8 +194,8 @@ export function reliabilityLines(test: TrustInput) {
   const lines: string[] = [];
   const precision = perTen(test.precision);
   const recall = perTen(test.recall);
-  if (precision !== null) lines.push(`Cuando el modelo avisa que un sector es probable, acierta en unos ${precision} de cada 10 casos.`);
-  if (recall !== null) lines.push(`De cada 10 semanas en que sí hubo incidencias en un sector, el modelo avisó con anticipación en unas ${recall}.`);
+  if (precision !== null) lines.push(`Cuando el modelo avisa que una zona es probable, acierta en unos ${precision} de cada 10 casos.`);
+  if (recall !== null) lines.push(`De cada 10 semanas en que sí hubo incidencias en una zona, el modelo avisó con anticipación en unas ${recall}.`);
   return lines;
 }
 
@@ -183,7 +213,7 @@ export function generalizationLines(cv: { temporal?: CrossSummary; sectores_no_v
   }
   if (cv?.sectores_no_vistos?.media != null) {
     lines.push({
-      text: `Probado en sectores que nunca vio: rinde ${cv.sectores_no_vistos.media.toFixed(2).replace(".", ",")} (azar: ${base.toFixed(2).replace(".", ",")}). Es menos que con sectores conocidos y más variable, porque hay pocos sectores.`,
+      text: `Probado en zonas que nunca vio: rinde ${cv.sectores_no_vistos.media.toFixed(2).replace(".", ",")} (azar: ${base.toFixed(2).replace(".", ",")}). Con zonas sin historial propio el modelo acierta menos.`,
       tone: cv.sectores_no_vistos.media > base + 0.1 ? "good" : "warn",
     });
   }

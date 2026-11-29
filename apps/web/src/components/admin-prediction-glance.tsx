@@ -10,7 +10,7 @@ type Glance = { available: boolean; mode: string; target: { start: string; end: 
 
 const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api";
 
-// Resumen en el dashboard: qué sectores tienen más probabilidad de acumular residuos esta semana, en lenguaje sencillo.
+// Resumen en el dashboard: qué zonas tienen más probabilidad de acumular residuos esta semana, en lenguaje sencillo.
 export function AdminPredictionGlance() {
   const [glance, setGlance] = useState<Glance | null | "error">(null);
 
@@ -33,7 +33,7 @@ export function AdminPredictionGlance() {
 
   if (glance === null) return null;
   if (glance === "error" || !glance.available || glance.mode !== "predictive" || !glance.hasModel) {
-    return <p className="module-note">El análisis de probabilidad por sector no está activo. <Link className="text-link" href="/admin/configuracion">Ver configuración</Link></p>;
+    return <p className="module-note">El análisis de probabilidad por zona no está activo. <Link className="text-link" href="/admin/configuracion">Ver configuración</Link></p>;
   }
 
   const ranked = rankSectors(glance.sectors).filter((sector) => sector.probability !== null).slice(0, 3);
@@ -42,7 +42,7 @@ export function AdminPredictionGlance() {
   return (
     <section className="ops-panel pred-glance" aria-labelledby="pred-glance-title">
       <div className="ops-panel-head">
-        <h2 id="pred-glance-title"><Sparkles aria-hidden="true" size={18} /> Sectores más probables esta semana</h2>
+        <h2 id="pred-glance-title"><Sparkles aria-hidden="true" size={18} /> Zonas más probables esta semana</h2>
         <Link className="text-link" href="/admin/prediccion">Ver predicción completa</Link>
       </div>
       <p className="pred-glance-lead">{headlineSentence(ranked, targetText)}</p>

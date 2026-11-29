@@ -213,7 +213,7 @@ export function AdminIncidentDetail({ code, canChangeStatus, currentWorkerId }: 
         </div>
         <dl className="admin-incident-meta">
           <div><dt>Categoría</dt><dd>{incident.category.name}</dd></div>
-          <div><dt>Sector</dt><dd>{incident.sector ?? "No asignado"}</dd></div>
+          <div><dt>Zona</dt><dd>{incident.sector ?? "No asignada"}</dd></div>
           <div><dt>Registrada</dt><dd>{dateFormatter.format(new Date(incident.createdAt))}</dd></div>
           <div><dt>Actualizada</dt><dd>{dateFormatter.format(new Date(incident.updatedAt))}</dd></div>
           <div><dt>Canal</dt><dd>{sourceLabels[incident.source] ?? incident.source}{incident.reportedBy ? ` · registró ${incident.reportedBy}` : ""}</dd></div>

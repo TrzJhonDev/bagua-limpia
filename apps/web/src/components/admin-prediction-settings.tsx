@@ -21,8 +21,8 @@ const dateFormatter = new Intl.DateTimeFormat("es-PE", { dateStyle: "medium", ti
 const modeLabels = { disabled: "Desactivado", descriptive: "Descriptivo", predictive: "Predictivo" } as const;
 const options: { value: Mode; title: string; help: string; Icon: LucideIcon }[] = [
   { value: "DISABLED", title: "Desactivado", help: "El módulo no se muestra. Reportes, mapas e indicadores siguen funcionando.", Icon: PowerOff },
-  { value: "DESCRIPTIVE", title: "Descriptivo", help: "Solo muestra lo ocurrido por sector y semana, sin probabilidades.", Icon: BarChart3 },
-  { value: "PREDICTIVE", title: "Predictivo", help: "Muestra el riesgo estimado por sector. Requiere una versión de modelo aprobada.", Icon: Sparkles },
+  { value: "DESCRIPTIVE", title: "Descriptivo", help: "Solo muestra lo ocurrido por zona y semana, sin probabilidades.", Icon: BarChart3 },
+  { value: "PREDICTIVE", title: "Predictivo", help: "Muestra el riesgo estimado por zona. Requiere una versión de modelo aprobada.", Icon: Sparkles },
 ];
 const REASON_MAX = 500;
 

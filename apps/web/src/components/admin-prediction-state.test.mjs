@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { explainSector, generalizationLines, headlineSentence, perTen, reliabilityLines, describePois, formatMetric, formatProbability, heatLevel, modelStatus, rankSectors, riskCounts, shortWeekLabel, targetLabel } from "./admin-prediction-state.ts";
+import { explainSector, generalizationLines, groupByPlace, matchesZone, headlineSentence, perTen, reliabilityLines, describePois, formatMetric, formatProbability, heatLevel, modelStatus, rankSectors, riskCounts, shortWeekLabel, targetLabel } from "./admin-prediction-state.ts";
 
 test("los sectores se ordenan por probabilidad y, sin predicción, por actividad", () => {
   const sectors = [
@@ -63,8 +63,8 @@ test("la frase principal nombra al sector con más probabilidad y a quienes le s
     { name: "B1", probability: 0.3, riskLevel: "MEDIO" },
     { name: "A1", probability: 0.1, riskLevel: "BAJO" },
   ];
-  assert.equal(headlineSentence(ranked, "16 nov al 22 nov"), "Para la semana del 16 nov al 22 nov, el sector con más probabilidad de acumular residuos es B3 (98 %). Le siguen C5 (49 %) y B1 (30 %).");
-  assert.match(headlineSentence([{ name: "A1", probability: 0.1, riskLevel: "BAJO" }], "x"), /Ningún sector supera/);
+  assert.equal(headlineSentence(ranked, "16 nov al 22 nov"), "Para la semana del 16 nov al 22 nov, la zona con más probabilidad de acumular residuos es B3 (98 %). Le siguen C5 (49 %) y B1 (30 %).");
+  assert.match(headlineSentence([{ name: "A1", probability: 0.1, riskLevel: "BAJO" }], "x"), /Ninguna zona supera/);
   assert.match(headlineSentence([], "x"), /Todavía no hay/);
 });
 
@@ -82,4 +82,20 @@ test("resume las pruebas de generalización frente al azar", () => {
   assert.equal(lines[0].tone, "good");
   assert.match(lines[1].text, /nunca vio/);
   assert.deepEqual(generalizationLines(undefined, 0.2), []);
+});
+
+test("agrupa las incidencias recientes por cuadra, primero las que más tienen", () => {
+  const groups = groupByPlace([{ place: "Cuadra en Av. Bagua", code: "A" }, { place: "Cuadra en Jr. Lima", code: "B" }, { place: "Cuadra en Jr. Lima", code: "C" }]);
+  assert.deepEqual(groups.map((group) => [group.place, group.items.length]), [["Cuadra en Jr. Lima", 2], ["Cuadra en Av. Bagua", 1]]);
+});
+
+test("busca zonas por número o por calle sin importar tildes", () => {
+  const zone = { name: "Zona 08 · Av. Héroes del Cenepa / Jr. Amazonas", places: [{ label: "Cuadra entre Jr. Áncash y Jr. Ica" }] };
+  assert.equal(matchesZone(zone, "8"), true);
+  assert.equal(matchesZone(zone, "08"), true);
+  assert.equal(matchesZone(zone, "38"), false);
+  assert.equal(matchesZone(zone, "heroes"), true);
+  assert.equal(matchesZone(zone, "ancash"), true);
+  assert.equal(matchesZone(zone, "Marañón"), false);
+  assert.equal(matchesZone(zone, "  "), true);
 });

@@ -271,7 +271,7 @@ export function AdminReports() {
               <BarList rows={report.bySource.map((item) => ({ label: sourceLabels[item.source] ?? item.source, value: item.count }))} emptyText="Sin incidencias." />
             </section>
             <section className="report-card" aria-labelledby="report-sector-heading">
-              <h2 id="report-sector-heading">Por sector</h2>
+              <h2 id="report-sector-heading">Por zona</h2>
               <BarList rows={report.bySector.map((item) => ({ label: item.name, value: item.count }))} emptyText="Sin incidencias." />
             </section>
           </div>
